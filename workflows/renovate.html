@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-2374ab89.js";
+            window.path_to_searchindex_js = "../searchindex-563b9b0e.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-5466a2d4.js"></script>
@@ -188,7 +188,7 @@
 <p>Three things in the workflow are load-bearing:</p>
 <ul>
 <li>The <strong>package cache</strong> under <code>/tmp/renovate/cache</code> is what makes an hourly cadence affordable; an uncached run re-resolves every module in the vendored tree. The repository cache stays disabled, because restoring stale pull request state makes Renovate abort with “Repository has changed during renovation”.</li>
-<li><code>RENOVATE_ALLOWED_COMMANDS</code> is the global half of the config’s <code>postUpgradeTasks</code>: Renovate refuses to read allowed commands from a repository file, so the <code>make vendor-osv</code> the tasks run must be allowlisted here. A command that stops matching is skipped with a log warning, and the failure mode is a red pull request, not an error.</li>
+<li><code>RENOVATE_ALLOWED_COMMANDS</code> is the global half of the config’s <code>postUpgradeTasks</code>: Renovate refuses to read allowed commands from a repository file, so the <code>go tool mage generate:osvOverrides</code> the tasks run (the target behind <code>make vendor-osv</code>, called directly because make’s bash dies on the Renovate container’s <code>/etc/bash.bashrc</code> under <code>-u</code>) must be allowlisted here. A command that stops matching is skipped with a log warning, and the failure mode is a red pull request, not an error.</li>
 <li>Pull requests are authored by the app’s own bot, not <code>renovate[bot]</code>, which is why the workflows that special-case bot authors (<a href="commitlint.html">commitlint</a>, <a href="fix-vendor-osv.html">fix-vendor-osv</a>) match the <code>[bot]</code> suffix rather than a name.</li>
 </ul>
 
