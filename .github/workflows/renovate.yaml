@@ -127,4 +127,4 @@ jobs:
           # `allowedCommands` is global-only config - Renovate will not read it from a
           # repository file, by design, since a repository could otherwise run anything on this
           # runner. An anchored regex per command, so widening it is a deliberate edit here.
-          RENOVATE_ALLOWED_COMMANDS: '["^make vendor-osv$"]'
+          RENOVATE_ALLOWED_COMMANDS: '["^go tool mage generate:osvOverrides$"]'
