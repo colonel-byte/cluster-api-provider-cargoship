@@ -30,6 +30,7 @@ package main
 import (
 	"github.com/colonel-byte/cluster-api-provider-cargoship/magefiles/pkg/gen/docs"
 	"github.com/colonel-byte/cluster-api-provider-cargoship/magefiles/pkg/gen/jsonschema"
+	"github.com/colonel-byte/cluster-api-provider-cargoship/magefiles/pkg/gen/metadata"
 	"github.com/colonel-byte/cluster-api-provider-cargoship/magefiles/pkg/gen/ociartifact"
 	"github.com/colonel-byte/cluster-api-provider-cargoship/magefiles/pkg/gen/osv"
 	"github.com/magefile/mage/mg"
@@ -48,6 +49,13 @@ func (Generate) Document() error {
 // kind and version, for editors and validators that read JSON Schema rather than CRDs.
 func (Generate) JSONSchema() error {
 	return jsonschema.Generate(".")
+}
+
+// Metadata backfills metadata.yaml's releaseSeries history with the series the release-please
+// markers currently name, so clusterctl can still map it once the next release bumps the marked
+// entry past it. Idempotent; release-please.yaml runs it against every release PR.
+func (Generate) Metadata() error {
+	return metadata.Sync("metadata.yaml")
 }
 
 // OCIArtifact packs the released component manifests in releaseDir into an OCI image layout
