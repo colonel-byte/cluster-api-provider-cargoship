@@ -310,9 +310,12 @@
   // work. `fileFilters` is what lets Renovate commit the result: files a post-upgrade task
   // writes are discarded unless they match, and these are exactly the paths the target
   // writes.
+  // The mage target behind `make vendor-osv`, called directly: make spawns bash with
+  // `-euo pipefail`, and in Renovate's container that bash sources an /etc/bash.bashrc
+  // that reads PS1 unguarded, which `-u` turns into an exit 1 before the recipe runs.
   postUpgradeTasks: {
     commands: [
-      "make vendor-osv",
+      "go tool mage generate:osvOverrides",
     ],
     fileFilters: [
       "**/osv-scanner.toml",
