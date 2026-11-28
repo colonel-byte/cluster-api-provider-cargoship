@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-563b9b0e.js";
+            window.path_to_searchindex_js = "../searchindex-7eca88e2.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-5466a2d4.js"></script>
@@ -186,6 +186,7 @@
 <p>Source: <a href="https://github.com/colonel-byte/cluster-api-provider-cargoship/blob/main/.github/workflows/release-please.yaml"><code>release-please.yaml</code></a>. Runs on every push to <code>main</code>, and on demand.</p>
 <p>Maintains the release pull request: it reads the conventional commit titles since the last tag, works out the next version, updates <code>CHANGELOG.md</code> and every file listed as an <code>extra-file</code> in <code>release-please-config.json</code>, and opens or updates a pull request with the result. Merging that pull request is what pushes the tag, and the tag is what starts <a href="release.html">goreleaser</a>.</p>
 <p>The whole thing runs on a <strong>GitHub App token</strong>, not <code>GITHUB_TOKEN</code>, and that is the load-bearing detail: a tag pushed with <code>GITHUB_TOKEN</code> does not trigger another workflow, so <code>release.yaml</code> would never fire and a release would be tagged with no artifacts behind it. The top-level permissions are read-only for the same reason - every write goes through the app token.</p>
+<p>After release-please opens or updates the release pull request, the workflow checks that pull request’s branch out and runs <code>go tool mage generate:metadata</code>, which backfills <code>metadata.yaml</code>’s <code>releaseSeries</code> history with an unmarked duplicate of the series the release-please markers currently name. The duplicate is what keeps the new series mapped by <code>clusterctl</code> the moment the next release bumps the marked entry past it; backfilling it on the release pull request itself means no release depends on somebody remembering to add it by hand. When the entry is already present the target changes nothing and no commit is pushed.</p>
 <p>The <code>extra-files</code> list is how <code>metadata.yaml</code>, <code>zarf.yaml</code>, the install guide and the Rancher Turtles manifests come to name the version being released. A file that hard-codes a version and is not on that list goes stale at the next release and nothing says so.</p>
 
                     </main>
