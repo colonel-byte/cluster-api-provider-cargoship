@@ -33,7 +33,7 @@ jobs:
       # markdown-table-padding is deliberately NOT skipped: it is a check rather than a rewrite,
       # and nothing else in the repository reads a Markdown table.
       - name: Run hooks
-        uses: j178/prek-action@7b101f8338a08d2bd6fdb3625e4e7692428763a3 # v3.1.1
+        uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2 # v3.1.2
         with:
           extra-args: >-
             --all-files
