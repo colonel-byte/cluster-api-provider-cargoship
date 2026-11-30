@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.10.2](https://github.com/colonel-byte/cluster-api-provider-cargoship/compare/v0.10.1...v0.10.2) (2026-11-30)
+
+
+### Features
+
+* **controlplane:** allow unmanaged nodes while a machine is deleting ([#182](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/182)) ([64a5725](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/64a572548327095406ee518d21d08a304b8d4f98))
+* **zarf:** add a sig cluster-api-operator install path alongside Turtles ([#183](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/183)) ([12ba2c3](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/12ba2c36226ceb738a547f446dabc0f54b7feb50))
+
 ## [0.10.1](https://github.com/colonel-byte/cluster-api-provider-cargoship/compare/v0.10.0...v0.10.1) (2026-11-30)
 
 
