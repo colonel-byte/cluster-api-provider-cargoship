@@ -406,6 +406,9 @@ func TestReconcileConvergesTheSurvivorsBeforeReleasingThePreTerminateHook(t *tes
 	if len(f.converge.last(t)) != 2 {
 		t.Fatalf("the first converge saw %v, want both hosts", f.converge.last(t))
 	}
+	if f.converge.options(t).AllowUnmanagedNodes {
+		t.Fatal("AllowUnmanagedNodes = true on an ordinary converge, want false")
+	}
 
 	f.setReplicas(t, 1)
 	f.reconcile(t)
@@ -421,6 +424,9 @@ func TestReconcileConvergesTheSurvivorsBeforeReleasingThePreTerminateHook(t *tes
 	hosts := f.converge.last(t)
 	if len(hosts) != 1 || hosts[0] != addressOf(t, surviving) {
 		t.Fatalf("the scale-down converge saw %v, want only the surviving host %s", hosts, addressOf(t, surviving))
+	}
+	if !f.converge.options(t).AllowUnmanagedNodes {
+		t.Fatal("AllowUnmanagedNodes = false while a machine is deleting, want true")
 	}
 
 	f.waitForConverge(t)
@@ -481,6 +487,9 @@ func TestReconcileClaimsAndHoldsPreTerminateHookOnWorkerMachines(t *testing.T) {
 	}
 
 	f.reconcile(t)
+	if !f.converge.options(t).AllowUnmanagedNodes {
+		t.Fatal("AllowUnmanagedNodes = false while a worker machine is deleting, want true")
+	}
 	if err := f.c.Get(t.Context(), client.ObjectKeyFromObject(worker), worker); err != nil {
 		t.Fatalf("reloading the deleting worker machine: %v", err)
 	}

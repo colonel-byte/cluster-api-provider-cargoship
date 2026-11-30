@@ -390,6 +390,7 @@ func (r *CargoshipControlPlaneReconciler) reconcileNormal(
 		}
 	}
 
+	allowUnmanaged := hasDeletingMachines(machines)
 	key := client.ObjectKeyFromObject(cp).String()
 	run := r.Runner.Start(ctx, key, fingerprint, func(runCtx context.Context) (*converge.Run, error) {
 		return r.Converge(runCtx, inv, converge.Options{
@@ -404,6 +405,7 @@ func (r *CargoshipControlPlaneReconciler) reconcileNormal(
 			ModifyFirewall:        cp.Spec.Apply.ModifyFirewall,
 			LabelNodes:            cp.Spec.Apply.LabelNodes,
 			AllowDowngrade:        cp.Spec.Apply.AllowDowngrade,
+			AllowUnmanagedNodes:   allowUnmanaged,
 			Timeout:               time.Duration(cp.Spec.Apply.TimeoutSeconds) * time.Second,
 		})
 	})

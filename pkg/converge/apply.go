@@ -66,6 +66,12 @@ type Options struct {
 	LabelNodes bool
 	// AllowDowngrade continues against a host already running a newer version than the package.
 	AllowDowngrade bool
+	// AllowUnmanagedNodes lets an apply continue when the cluster holds a Node that no host in
+	// the inventory accounts for. The controller sets this only while at least one Machine is
+	// being deleted: BuildInventory omits deleting machines so the survivors' /etc/hosts and
+	// firewall rules drop them, while Cluster API keeps the Node object alive until after the
+	// pre-terminate hook is released and the infrastructure is deleted.
+	AllowUnmanagedNodes bool
 	// Timeout bounds the retry loops inside each phase. Zero takes cargoship's own default.
 	Timeout time.Duration
 }
@@ -199,14 +205,12 @@ func Apply(ctx context.Context, inv *Inventory, opts Options) (*Run, error) {
 		LabelNodes:       opts.LabelNodes,
 		UpdateKubeConfig: true,
 		NoKubeConfigFile: true,
-		// No option exposes this, on purpose. DetectRemovedHosts stops an apply when the
-		// cluster holds a node no host in the inventory accounts for, and a genuinely stray
-		// node is worth stopping on. The reason it does not fire during an ordinary scale-down
-		// is the pre-terminate hook: Cluster API drains the node and deletes the Node object
-		// before the hook releases the instance, so by the next converge there is nothing
-		// unaccounted for. If this starts firing during normal scale-down the hook is broken --
-		// fix the hook rather than reaching for a flag to silence the check.
-		AllowUnmanagedNodes: false,
+		// Passed from the caller rather than hardcoded false: while a Machine is being deleted,
+		// BuildInventory omits it so the survivors' /etc/hosts and firewall rules drop it, but
+		// Cluster API does not delete its Node object until after the pre-terminate hook is
+		// released and the infrastructure is gone. Leaving this false during a deletion
+		// deadlocks DetectRemovedHosts against the hook.
+		AllowUnmanagedNodes: opts.AllowUnmanagedNodes,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("unable to build the apply: %w", err)
