@@ -26,7 +26,9 @@
         "manifest/turtle/capi-provider-bootstrap.yaml",
         "manifest/turtle/capi-provider-control-plane.yaml",
         "manifest/turtle/bootstrap/kustomization.yaml",
-        "manifest/turtle/control-plane/kustomization.yaml"
+        "manifest/turtle/control-plane/kustomization.yaml",
+        "manifest/operator/provider-bootstrap.yaml",
+        "manifest/operator/provider-control-plane.yaml"
       ]
     }
   },

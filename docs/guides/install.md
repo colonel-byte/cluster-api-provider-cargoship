@@ -59,9 +59,9 @@ Carry the tarball in, and deploy it to a cluster that has had `zarf init` run on
 zarf package deploy zarf-package-cluster-api-provider-cargoship-amd64-0.1.0.tar.zst
 ```
 
-It carries a fourth component, `rancher-turtle-artifacts`, which is **optional and so is skipped unless it is named** - `--components rancher-turtle-artifacts`, or answering the prompt when deploying without `--confirm`. It holds both halves' components as an OCI artifact and as the ConfigMaps a Cluster API Operator install reads, and it needs Rancher Turtles on the cluster already; see [Installing the provider with Rancher Turtles](rancher-turtles.md). A cluster installing this with `clusterctl` wants nothing from it.
+It carries two further components, `rancher-turtle-artifacts` and `sig-operator-artifacts`, which are **optional and so are skipped unless named** - `--components <name>`, or answering the prompt when deploying without `--confirm`. Both hold the ConfigMaps a Cluster API Operator install reads its components out of; the first adds Rancher Turtles `CAPIProvider` objects and the OCI artifact, and needs Turtles on the cluster already, while the second declares the same providers with the operator's own `BootstrapProvider`/`ControlPlaneProvider` objects instead. Deploy one or the other, never both; see [Installing the provider with Rancher Turtles](rancher-turtles.md) and [Installing the provider with the Cluster API Operator](sig-operator.md). A cluster installing this with `clusterctl` wants nothing from either.
 
-Three things it does not do, each of which will otherwise be found out later:
+Four things it does not do, each of which will otherwise be found out later:
 
 - **It does not install core Cluster API.** `clusterctl init` is still what puts the core controllers and an infrastructure provider in place, and in an air gap that means its own images and manifests mirrored by some other means.
 - **It does not carry the cargoship distro packages.** The control-plane controller pulls the package named in `spec.distro.ociRef` over OCI at converge time, from inside the management cluster. Mirror it to a registry the cluster can reach and point the reference there - [pulling it from a Zarf registry](registry.md) covers the credentials and the certificate that usually come with one.
