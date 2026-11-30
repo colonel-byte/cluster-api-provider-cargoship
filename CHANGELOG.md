@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.10.1](https://github.com/colonel-byte/cluster-api-provider-cargoship/compare/v0.10.0...v0.10.1) (2026-11-30)
+
+
+### Miscellaneous
+
+* **deps:** update ghcr.io/renovatebot/renovate docker tag to v45.4.0 ([#177](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/177)) ([a69a237](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/a69a2370e59bb5f080f72bb64ec4ccc86dc5b1fd))
+* **deps:** update github.com/azure/go-ntlmssp digest to 10cf083 ([#180](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/180)) ([2814ac6](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/2814ac6d5c19ad42a48821ed597cee01019486c4))
+* **deps:** update github.com/azure/go-ntlmssp digest to 4b3a367 ([#176](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/176)) ([dcfe220](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/dcfe220dccf02d363796616b47ec13118a8dcc10))
+* **deps:** update github.com/sigstore/protobuf-specs digest to d55a965 ([#181](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/181)) ([a40eb4c](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/a40eb4ca6750e8ac8e80f151a971f536efb4dbdc))
+* **deps:** update j178/prek-action action to v3.1.2 ([#179](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/179)) ([f7685e8](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/f7685e8258aceb1715ec9c054da07f70964cde42))
+
 ## [0.10.0](https://github.com/colonel-byte/cluster-api-provider-cargoship/compare/v0.9.0...v0.10.0) (2026-11-28)
 
 
