@@ -16,10 +16,10 @@ A control-plane machine gets it at creation, which is the earliest moment there 
 When a machine is deleted, Cluster API:
 
 1. Cordons and drains the node.
-2. Deletes the `Node` object.
-3. **Stops**, and waits for every `pre-terminate.delete.hook...` annotation to be removed before letting the infrastructure provider destroy the instance.
+2. **Stops**, and waits for every `pre-terminate.delete.hook...` annotation to be removed before letting the infrastructure provider destroy the instance.
+3. Deletes the `Node` object after the infrastructure is gone.
 
-The controller uses that window. Its next reconcile builds the inventory from the machines that remain - the departing one has no `Node` and is being deleted, so it is simply not in the list - converges them, and only then removes the annotation.
+The controller uses that window. Its next reconcile builds the inventory from the machines that remain - the departing one is being deleted, so it is omitted from the inventory - converges them, and only then removes the annotation.
 
 ## What the hook waits for
 
@@ -39,11 +39,9 @@ The annotation has to be claimed **before** a machine is deleted, not at deletio
 
 ## Why this also keeps a safety check working
 
-`phase.DetectRemovedHosts` stops an apply when the cluster holds a `Node` that no host in the inventory accounts for. That check is worth keeping - a genuinely stray node is worth stopping on - and the provider runs with `AllowUnmanagedNodes: false` so it is live.
+`phase.DetectRemovedHosts` stops an apply when the cluster holds a `Node` that no host in the inventory accounts for. That check is worth keeping - a genuinely stray node is worth stopping on - so the provider runs with `AllowUnmanagedNodes: false` during ordinary reconciles.
 
-The reason it does not fire during an ordinary scale-down is step 2 above: Cluster API deletes the `Node` object *before* the hook is consulted. By the time the controller's converge runs, there is nothing unaccounted for.
-
-**If `DetectRemovedHosts` starts failing during a normal scale-down, the hook is not working.** Do not reach for an option to silence the check - find out why the annotation is missing or why it was released early.
+While a `Machine` is being deleted, however, its `Node` object is still in the cluster (both while draining and while the pre-terminate hook holds the instance), even though `BuildInventory` has already omitted the departing machine so the survivors' `/etc/hosts` and firewall rules drop it. The controller sets `AllowUnmanagedNodes: true` only for converges that run while at least one `Machine` has a deletion timestamp, and sets it back to `false` once no machines are deleting.
 
 ## Deleting the whole control plane
 

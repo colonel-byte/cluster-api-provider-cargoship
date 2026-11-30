@@ -437,6 +437,16 @@ func newest(machines []*clusterv1.Machine) *clusterv1.Machine {
 	return out
 }
 
+// hasDeletingMachines reports whether any machine in the slice has a deletion timestamp set.
+func hasDeletingMachines(machines []*clusterv1.Machine) bool {
+	for _, m := range machines {
+		if !m.DeletionTimestamp.IsZero() {
+			return true
+		}
+	}
+	return false
+}
+
 // unjoined counts the machines without a node reference, which is Cluster API's way of
 // saying the node has not turned up in the cluster yet.
 func unjoined(machines []*clusterv1.Machine) int {
