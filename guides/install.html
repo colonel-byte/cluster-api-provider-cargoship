@@ -37,10 +37,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-7eca88e2.js";
+            window.path_to_searchindex_js = "../searchindex-03d59014.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-5466a2d4.js"></script>
+        <script src="../toc-8d058433.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -217,8 +217,8 @@
 <p>Carry the tarball in, and deploy it to a cluster that has had <code>zarf init</code> run on it - the in-cluster registry it installs is what the controller images are rewritten to point at:</p>
 <pre><code class="language-sh">zarf package deploy zarf-package-cluster-api-provider-cargoship-amd64-0.1.0.tar.zst
 </code></pre>
-<p>It carries a fourth component, <code>rancher-turtle-artifacts</code>, which is <strong>optional and so is skipped unless it is named</strong> - <code>--components rancher-turtle-artifacts</code>, or answering the prompt when deploying without <code>--confirm</code>. It holds both halves’ components as an OCI artifact and as the ConfigMaps a Cluster API Operator install reads, and it needs Rancher Turtles on the cluster already; see <a href="rancher-turtles.html">Installing the provider with Rancher Turtles</a>. A cluster installing this with <code>clusterctl</code> wants nothing from it.</p>
-<p>Three things it does not do, each of which will otherwise be found out later:</p>
+<p>It carries two further components, <code>rancher-turtle-artifacts</code> and <code>sig-operator-artifacts</code>, which are <strong>optional and so are skipped unless named</strong> - <code>--components &lt;name&gt;</code>, or answering the prompt when deploying without <code>--confirm</code>. Both hold the ConfigMaps a Cluster API Operator install reads its components out of; the first adds Rancher Turtles <code>CAPIProvider</code> objects and the OCI artifact, and needs Turtles on the cluster already, while the second declares the same providers with the operator’s own <code>BootstrapProvider</code>/<code>ControlPlaneProvider</code> objects instead. Deploy one or the other, never both; see <a href="rancher-turtles.html">Installing the provider with Rancher Turtles</a> and <a href="sig-operator.html">Installing the provider with the Cluster API Operator</a>. A cluster installing this with <code>clusterctl</code> wants nothing from either.</p>
+<p>Four things it does not do, each of which will otherwise be found out later:</p>
 <ul>
 <li><strong>It does not install core Cluster API.</strong> <code>clusterctl init</code> is still what puts the core controllers and an infrastructure provider in place, and in an air gap that means its own images and manifests mirrored by some other means.</li>
 <li><strong>It does not carry the cargoship distro packages.</strong> The control-plane controller pulls the package named in <code>spec.distro.ociRef</code> over OCI at converge time, from inside the management cluster. Mirror it to a registry the cluster can reach and point the reference there - <a href="registry.html">pulling it from a Zarf registry</a> covers the credentials and the certificate that usually come with one.</li>

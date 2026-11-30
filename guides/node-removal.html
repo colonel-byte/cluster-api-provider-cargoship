@@ -37,10 +37,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-7eca88e2.js";
+            window.path_to_searchindex_js = "../searchindex-03d59014.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-5466a2d4.js"></script>
+        <script src="../toc-8d058433.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -195,10 +195,10 @@
 <p>When a machine is deleted, Cluster API:</p>
 <ol>
 <li>Cordons and drains the node.</li>
-<li>Deletes the <code>Node</code> object.</li>
 <li><strong>Stops</strong>, and waits for every <code>pre-terminate.delete.hook...</code> annotation to be removed before letting the infrastructure provider destroy the instance.</li>
+<li>Deletes the <code>Node</code> object after the infrastructure is gone.</li>
 </ol>
-<p>The controller uses that window. Its next reconcile builds the inventory from the machines that remain - the departing one has no <code>Node</code> and is being deleted, so it is simply not in the list - converges them, and only then removes the annotation.</p>
+<p>The controller uses that window. Its next reconcile builds the inventory from the machines that remain - the departing one is being deleted, so it is omitted from the inventory - converges them, and only then removes the annotation.</p>
 <h2 id="what-the-hook-waits-for"><a class="header" href="#what-the-hook-waits-for">What the hook waits for</a></h2>
 <p>A converge that succeeded says the survivors no longer name the departing host. It does not say the machine replacing it has arrived, so the hook is held past the converge until every surviving machine:</p>
 <ol>
@@ -211,9 +211,8 @@
 <p>Tearing the whole cluster down is not gated, in either order it happens in. Cluster API deletes a cluster’s workers before its control plane, so a worker’s hook is released by the ordinary reconcile as soon as the <code>Cluster</code> has a deletion timestamp, and the control plane’s own hooks by <code>reconcileDelete</code> once it has one of its own. Neither converges anything first: there are no survivors to wait for, and a cluster being deleted because it is broken would never satisfy a gate that waited for one.</p>
 <p>The annotation has to be claimed <strong>before</strong> a machine is deleted, not at deletion. By the time a machine is being deleted it is already draining, and Cluster API ignores an annotation added after deletion began.</p>
 <h2 id="why-this-also-keeps-a-safety-check-working"><a class="header" href="#why-this-also-keeps-a-safety-check-working">Why this also keeps a safety check working</a></h2>
-<p><code>phase.DetectRemovedHosts</code> stops an apply when the cluster holds a <code>Node</code> that no host in the inventory accounts for. That check is worth keeping - a genuinely stray node is worth stopping on - and the provider runs with <code>AllowUnmanagedNodes: false</code> so it is live.</p>
-<p>The reason it does not fire during an ordinary scale-down is step 2 above: Cluster API deletes the <code>Node</code> object <em>before</em> the hook is consulted. By the time the controller’s converge runs, there is nothing unaccounted for.</p>
-<p><strong>If <code>DetectRemovedHosts</code> starts failing during a normal scale-down, the hook is not working.</strong> Do not reach for an option to silence the check - find out why the annotation is missing or why it was released early.</p>
+<p><code>phase.DetectRemovedHosts</code> stops an apply when the cluster holds a <code>Node</code> that no host in the inventory accounts for. That check is worth keeping - a genuinely stray node is worth stopping on - so the provider runs with <code>AllowUnmanagedNodes: false</code> during ordinary reconciles.</p>
+<p>While a <code>Machine</code> is being deleted, however, its <code>Node</code> object is still in the cluster (both while draining and while the pre-terminate hook holds the instance), even though <code>BuildInventory</code> has already omitted the departing machine so the survivors’ <code>/etc/hosts</code> and firewall rules drop it. The controller sets <code>AllowUnmanagedNodes: true</code> only for converges that run while at least one <code>Machine</code> has a deletion timestamp, and sets it back to <code>false</code> once no machines are deleting.</p>
 <h2 id="deleting-the-whole-control-plane"><a class="header" href="#deleting-the-whole-control-plane">Deleting the whole control plane</a></h2>
 <p><code>reconcileDelete</code> releases every hook and deletes every control-plane machine without converging anything. There are no survivors whose <code>/etc/hosts</code> needs correcting, and any converge still walking the fleet is cancelled so it does not hold SSH sessions open against hosts being destroyed.</p>
 <p>It releases the hook from every machine rather than only the ones being deleted, workers among them: the controller is about to drop its finalizer and stop watching, and a hook left behind would be held by nobody - the next deletion of that machine would wait on an annotation with no controller left to remove it. The reconcile takes the same way out as soon as the <code>Cluster</code> is deleted, for the same reason and one more: it is the only pass that runs while the workers are going.</p>

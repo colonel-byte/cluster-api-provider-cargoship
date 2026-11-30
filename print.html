@@ -38,10 +38,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-7eca88e2.js";
+            window.path_to_searchindex_js = "searchindex-03d59014.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-5466a2d4.js"></script>
+        <script src="toc-8d058433.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -283,7 +283,7 @@ spec:
 </table>
 </div>
 <p>The scope row is the real difference and the reason for the design: a cargoship fleet shares an <code>/etc/hosts</code> file and a firewall across every host, so two uncoordinated SSH walks over it would fight. See <a href="#the-control-plane-owns-the-whole-fleet-not-just-the-control-plane-machines"><code>docs/agent/choice-one-converge.md</code></a>.</p>
-<p>The node-removal row is the second. A machine Cluster API is destroying needs no <code>cargoship reset</code> - but the machines that remain need their <code>/etc/hosts</code> and firewall rules rewritten without it, and a departing control-plane member needs to leave etcd first. Both are handled with a Cluster API pre-terminate hook: Cluster API drains the node and deletes the <code>Node</code> object, then blocks the infrastructure provider from destroying the instance until the controller releases the hook. The controller converges the survivors in that window, waits for the replacement to have joined and - where <code>spec.apply.labelNodes</code> is on - to carry its role label, and then lets the instance go. See <a href="#node-removal-and-the-pre-terminate-hook"><code>docs/guides/node-removal.md</code></a>.</p>
+<p>The node-removal row is the second. A machine Cluster API is destroying needs no <code>cargoship reset</code> - but the machines that remain need their <code>/etc/hosts</code> and firewall rules rewritten without it, and a departing control-plane member needs to leave etcd first. Both are handled with a Cluster API pre-terminate hook: Cluster API cordons and drains the node, then blocks the infrastructure provider from destroying the instance until the controller releases the hook. The controller converges the survivors in that window, waits for the replacement to have joined and - where <code>spec.apply.labelNodes</code> is on - to carry its role label, and then lets the instance go. See <a href="#node-removal-and-the-pre-terminate-hook"><code>docs/guides/node-removal.md</code></a>.</p>
 <h2 id="not-yet-supported"><a class="header" href="#not-yet-supported">Not yet supported</a></h2>
 <p>Stated plainly, because each of these is a thing an operator will reach for:</p>
 <ul>
@@ -543,8 +543,8 @@ clusterctl generate cluster fleet-one \
 <p>Carry the tarball in, and deploy it to a cluster that has had <code>zarf init</code> run on it - the in-cluster registry it installs is what the controller images are rewritten to point at:</p>
 <pre><code class="language-sh">zarf package deploy zarf-package-cluster-api-provider-cargoship-amd64-0.1.0.tar.zst
 </code></pre>
-<p>It carries a fourth component, <code>rancher-turtle-artifacts</code>, which is <strong>optional and so is skipped unless it is named</strong> - <code>--components rancher-turtle-artifacts</code>, or answering the prompt when deploying without <code>--confirm</code>. It holds both halves’ components as an OCI artifact and as the ConfigMaps a Cluster API Operator install reads, and it needs Rancher Turtles on the cluster already; see <a href="#installing-the-provider-with-rancher-turtles">Installing the provider with Rancher Turtles</a>. A cluster installing this with <code>clusterctl</code> wants nothing from it.</p>
-<p>Three things it does not do, each of which will otherwise be found out later:</p>
+<p>It carries two further components, <code>rancher-turtle-artifacts</code> and <code>sig-operator-artifacts</code>, which are <strong>optional and so are skipped unless named</strong> - <code>--components &lt;name&gt;</code>, or answering the prompt when deploying without <code>--confirm</code>. Both hold the ConfigMaps a Cluster API Operator install reads its components out of; the first adds Rancher Turtles <code>CAPIProvider</code> objects and the OCI artifact, and needs Turtles on the cluster already, while the second declares the same providers with the operator’s own <code>BootstrapProvider</code>/<code>ControlPlaneProvider</code> objects instead. Deploy one or the other, never both; see <a href="#installing-the-provider-with-rancher-turtles">Installing the provider with Rancher Turtles</a> and <a href="#installing-the-provider-with-the-cluster-api-operator">Installing the provider with the Cluster API Operator</a>. A cluster installing this with <code>clusterctl</code> wants nothing from either.</p>
+<p>Four things it does not do, each of which will otherwise be found out later:</p>
 <ul>
 <li><strong>It does not install core Cluster API.</strong> <code>clusterctl init</code> is still what puts the core controllers and an infrastructure provider in place, and in an air gap that means its own images and manifests mirrored by some other means.</li>
 <li><strong>It does not carry the cargoship distro packages.</strong> The control-plane controller pulls the package named in <code>spec.distro.ociRef</code> over OCI at converge time, from inside the management cluster. Mirror it to a registry the cluster can reach and point the reference there - <a href="#pulling-the-distro-package-from-a-zarf-registry">pulling it from a Zarf registry</a> covers the credentials and the certificate that usually come with one.</li>
@@ -598,10 +598,10 @@ kubectl -n cabpc-system logs deploy/cabpc-controller-manager
 <p>When a machine is deleted, Cluster API:</p>
 <ol>
 <li>Cordons and drains the node.</li>
-<li>Deletes the <code>Node</code> object.</li>
 <li><strong>Stops</strong>, and waits for every <code>pre-terminate.delete.hook...</code> annotation to be removed before letting the infrastructure provider destroy the instance.</li>
+<li>Deletes the <code>Node</code> object after the infrastructure is gone.</li>
 </ol>
-<p>The controller uses that window. Its next reconcile builds the inventory from the machines that remain - the departing one has no <code>Node</code> and is being deleted, so it is simply not in the list - converges them, and only then removes the annotation.</p>
+<p>The controller uses that window. Its next reconcile builds the inventory from the machines that remain - the departing one is being deleted, so it is omitted from the inventory - converges them, and only then removes the annotation.</p>
 <h2 id="what-the-hook-waits-for"><a class="header" href="#what-the-hook-waits-for">What the hook waits for</a></h2>
 <p>A converge that succeeded says the survivors no longer name the departing host. It does not say the machine replacing it has arrived, so the hook is held past the converge until every surviving machine:</p>
 <ol>
@@ -614,9 +614,8 @@ kubectl -n cabpc-system logs deploy/cabpc-controller-manager
 <p>Tearing the whole cluster down is not gated, in either order it happens in. Cluster API deletes a cluster’s workers before its control plane, so a worker’s hook is released by the ordinary reconcile as soon as the <code>Cluster</code> has a deletion timestamp, and the control plane’s own hooks by <code>reconcileDelete</code> once it has one of its own. Neither converges anything first: there are no survivors to wait for, and a cluster being deleted because it is broken would never satisfy a gate that waited for one.</p>
 <p>The annotation has to be claimed <strong>before</strong> a machine is deleted, not at deletion. By the time a machine is being deleted it is already draining, and Cluster API ignores an annotation added after deletion began.</p>
 <h2 id="why-this-also-keeps-a-safety-check-working"><a class="header" href="#why-this-also-keeps-a-safety-check-working">Why this also keeps a safety check working</a></h2>
-<p><code>phase.DetectRemovedHosts</code> stops an apply when the cluster holds a <code>Node</code> that no host in the inventory accounts for. That check is worth keeping - a genuinely stray node is worth stopping on - and the provider runs with <code>AllowUnmanagedNodes: false</code> so it is live.</p>
-<p>The reason it does not fire during an ordinary scale-down is step 2 above: Cluster API deletes the <code>Node</code> object <em>before</em> the hook is consulted. By the time the controller’s converge runs, there is nothing unaccounted for.</p>
-<p><strong>If <code>DetectRemovedHosts</code> starts failing during a normal scale-down, the hook is not working.</strong> Do not reach for an option to silence the check - find out why the annotation is missing or why it was released early.</p>
+<p><code>phase.DetectRemovedHosts</code> stops an apply when the cluster holds a <code>Node</code> that no host in the inventory accounts for. That check is worth keeping - a genuinely stray node is worth stopping on - so the provider runs with <code>AllowUnmanagedNodes: false</code> during ordinary reconciles.</p>
+<p>While a <code>Machine</code> is being deleted, however, its <code>Node</code> object is still in the cluster (both while draining and while the pre-terminate hook holds the instance), even though <code>BuildInventory</code> has already omitted the departing machine so the survivors’ <code>/etc/hosts</code> and firewall rules drop it. The controller sets <code>AllowUnmanagedNodes: true</code> only for converges that run while at least one <code>Machine</code> has a deletion timestamp, and sets it back to <code>false</code> once no machines are deleting.</p>
 <h2 id="deleting-the-whole-control-plane"><a class="header" href="#deleting-the-whole-control-plane">Deleting the whole control plane</a></h2>
 <p><code>reconcileDelete</code> releases every hook and deletes every control-plane machine without converging anything. There are no survivors whose <code>/etc/hosts</code> needs correcting, and any converge still walking the fleet is cancelled so it does not hold SSH sessions open against hosts being destroyed.</p>
 <p>It releases the hook from every machine rather than only the ones being deleted, workers among them: the controller is about to drop its finalizer and stop watching, and a hook left behind would be held by nobody - the next deletion of that machine would wait on an annotation with no controller left to remove it. The reconcile takes the same way out as soon as the <code>Cluster</code> is deleted, for the same reason and one more: it is the only pass that runs while the workers are going.</p>
@@ -959,6 +958,69 @@ stringData:
 <li><strong><code>clusterctl move</code> does not move the secret.</strong> It moves the objects the cluster owns, and a secret in a namespace that is not the cluster’s is not one of them. Move it yourself, or the cluster arrives in the target management cluster unable to reach its registry or its fleet.</li>
 <li><strong>A manager running with <code>--namespace</code> cannot see it.</strong> That flag scopes the whole cache to one namespace, so a secret anywhere else reads as not found. Nothing checks the two flags against each other at startup; the symptom is a <code>NotFound</code> naming a secret that exists.</li>
 </ul>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="installing-the-provider-with-the-cluster-api-operator"><a class="header" href="#installing-the-provider-with-the-cluster-api-operator">Installing the provider with the Cluster API Operator</a></h1>
+<p>The <a href="https://cluster-api-operator.sigs.k8s.io">Cluster API Operator</a> is the sig-maintained operator that <a href="#installing-the-provider-with-rancher-turtles">Rancher Turtles</a> wraps, and it installs providers the same way Turtles does - declare an object, the operator fetches and applies the components. This guide is for clusters running the operator on its own. Everything the <a href="#installing-the-provider">install guide</a> says still holds: the SSH key secret, the control-plane controller’s storage, and the contract labels on the CRDs are the same install however the components arrive.</p>
+<h2 id="declare-both-halves-1"><a class="header" href="#declare-both-halves-1">Declare both halves</a></h2>
+<p>Where Turtles has one <code>CAPIProvider</code> kind with a <code>spec.type</code>, the operator has a kind per type, in its own API group. The namespaces are not created for you, and the operator installs each provider into the namespace of the object that asked for it - using the two this repository’s manifests already name keeps the log commands in the install guide working:</p>
+<pre><code class="language-sh">kubectl create namespace cabpc-system
+kubectl create namespace cacpc-system
+</code></pre>
+<pre><code class="language-yaml">apiVersion: operator.cluster.x-k8s.io/v1alpha2
+kind: BootstrapProvider
+metadata:
+  name: cargoship
+  namespace: cabpc-system
+spec:
+  version: v0.1.0
+  fetchConfig:
+    url: https://github.com/colonel-byte/cluster-api-provider-cargoship/releases
+---
+apiVersion: operator.cluster.x-k8s.io/v1alpha2
+kind: ControlPlaneProvider
+metadata:
+  name: cargoship
+  namespace: cacpc-system
+spec:
+  version: v0.1.0
+  fetchConfig:
+    url: https://github.com/colonel-byte/cluster-api-provider-cargoship/releases
+</code></pre>
+<p>Three things differ from the Turtles objects, and they are the things to get right:</p>
+<ul>
+<li><strong><code>metadata.name</code> is the provider name.</strong> There is no <code>spec.name</code> to fall back to: the operator resolves the provider from the object’s own name, so both objects are called <code>cargoship</code> and are distinguished by kind. The suffixed names the Turtles guide uses would here declare providers called <code>cargoship-bootstrap</code> and <code>cargoship-control-plane</code>, which nothing publishes.</li>
+<li><strong>There is no <code>spec.type</code>.</strong> The kind carries it.</li>
+<li><strong><code>fetchConfig</code> is not optional for this provider.</strong> The operator’s built-in provider list is clusterctl’s, and cargoship is not in it; an object without a <code>fetchConfig</code> asks the operator to look the provider up there and fails. Turtles’ <code>ClusterctlConfig</code> central registry has no operator equivalent - each object carries its own <code>fetchConfig</code>.</li>
+</ul>
+<p>As with Turtles, <code>spec.version</code> must be semver with a leading <code>v</code>, it names the release tag the operator reads (including the <code>metadata.yaml</code> carrying the contract version), and <code>variables</code>/<code>configSecret</code> stay unset because these components hold no clusterctl variables.</p>
+<h2 id="air-gapped"><a class="header" href="#air-gapped">Air-gapped</a></h2>
+<p>All three air-gapped routes in the <a href="#installing-the-provider-with-rancher-turtles">Turtles guide</a> work identically here, because they are the operator’s own mechanisms - Turtles only passes them through. The ConfigMap commands, the label, the OCI artifact at <code>ghcr.io/colonel-byte/turtle/cargoship</code>, the image-override <code>configSecret</code>, and every caveat listed there apply unchanged; only the two objects they attach to are the ones above.</p>
+<ul>
+<li>
+<p><strong>From ConfigMaps</strong>: build the two labeled ConfigMaps exactly as <a href="#air-gapped-with-nothing-to-fetch">Air-gapped, with nothing to fetch</a> shows, and give both objects the selector instead of the URL:</p>
+<pre><code class="language-yaml">  fetchConfig:
+    selector:
+      matchLabels:
+        provider-components: cargoship
+</code></pre>
+</li>
+<li>
+<p><strong>From a registry</strong>: mirror the release’s OCI artifact as <a href="#air-gapped-from-a-registry">Air-gapped, from a registry</a> shows, and point <code>fetchConfig.oci</code> at the mirror.</p>
+</li>
+</ul>
+<h3 id="or-let-the-zarf-package-carry-it-1"><a class="header" href="#or-let-the-zarf-package-carry-it-1">Or let the Zarf package carry it</a></h3>
+<p>The ConfigMaps and both objects above are pre-rendered into the <a href="#installing-without-a-route-to-ghcrio">air-gapped Zarf package</a> as its <code>sig-operator-artifacts</code> component - the operator-flavoured twin of <code>rancher-turtle-artifacts</code>, carrying the same ConfigMaps with <code>BootstrapProvider</code>/<code>ControlPlaneProvider</code> objects in place of the <code>CAPIProvider</code> wrappers:</p>
+<pre><code class="language-sh">zarf package deploy zarf-package-cluster-api-provider-cargoship-amd64-0.1.0.tar.zst \
+  --components sig-operator-artifacts
+</code></pre>
+<p>The same three notes as the Turtles component: it is optional so it has to be named, the operator’s CRDs have to be on the cluster first, and it is built at the version <code>zarf.yaml</code> pins. Deploy it <strong>or</strong> <code>rancher-turtle-artifacts</code>, never both - they install the same ConfigMaps, and the second Helm release Zarf generates would fight the first over ownership of them.</p>
+<h2 id="check-it-came-up-1"><a class="header" href="#check-it-came-up-1">Check it came up</a></h2>
+<pre><code class="language-sh">kubectl get bootstrapproviders,controlplaneproviders --all-namespaces
+</code></pre>
+<p>Both rows reach <code>True</code> under <code>READY</code> with the release tag as <code>INSTALLEDVERSION</code>. A row that stays not-ready is the operator failing to fetch or apply the components, and its reason is in the operator controller’s log rather than on the object.</p>
+<h2 id="clusterclass-and-what-this-does-not-solve"><a class="header" href="#clusterclass-and-what-this-does-not-solve">ClusterClass, and what this does not solve</a></h2>
+<p>The <a href="#declaring-clusters-with-a-clusterclass">ClusterClass notes</a> in the Turtles guide are about core Cluster API and this provider, not about Turtles, so they carry over whole: <code>CLUSTER_TOPOLOGY</code> goes in the <strong>core</strong> provider’s <code>configSecret</code> (on the operator that is the <code>CoreProvider</code> object’s <code>spec.configSecret</code>), and a topology version bump is an in-place upgrade this provider refuses until the approval annotation names the new version.</p>
+<p>Likewise <a href="#what-this-does-not-solve">what this does not solve</a>: the operator and <code>clusterctl</code> are two ways to install the same component manifests, and installing with one leaves the other unaware. A provider installed by the plain Zarf components or <code>clusterctl</code> shows nothing under <code>kubectl get bootstrapproviders</code> - deploy the next package to upgrade it, or delete it and declare the objects above to hand it over.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="end-to-end-tests"><a class="header" href="#end-to-end-tests">End-to-end tests</a></h1>
 <p>For driving the provider by hand against a real cluster - a build of a branch deployed with Zarf, a registry read, a <code>ClusterClass</code> stamping a control plane - see <a href="#driving-the-provider-by-hand"><code>manual-verification.md</code></a>. This page is the automated suites.</p>
