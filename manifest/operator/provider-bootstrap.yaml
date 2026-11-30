@@ -1,0 +1,15 @@
+---
+# The sig cluster-api-operator's own CRD, for clusters running it without Rancher Turtles.
+# The operator takes the provider name from metadata.name, so this is "cargoship", not a
+# display name. It reads the same ConfigMaps manifest/turtle/bootstrap generates.
+apiVersion: operator.cluster.x-k8s.io/v1alpha2
+kind: BootstrapProvider
+metadata:
+  name: cargoship
+  namespace: cabpc-system
+spec:
+  version: v0.10.1 # x-release-please-version
+  fetchConfig:
+    selector:
+      matchLabels:
+        provider-components: cargoship

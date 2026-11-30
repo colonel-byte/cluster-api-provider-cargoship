@@ -12,6 +12,7 @@
 - [node-removal](guides/node-removal.md)
 - [rancher-turtles](guides/rancher-turtles.md)
 - [registry](guides/registry.md)
+- [sig-operator](guides/sig-operator.md)
 
 # Development
 
