@@ -193,7 +193,7 @@ require (
 	github.com/shibumi/go-pathspec v1.3.0 // indirect
 	github.com/shopspring/decimal v1.6.0 // indirect
 	github.com/sigstore/cosign/v3 v3.1.6 // indirect
-	github.com/sigstore/protobuf-specs v0.5.3-0.20261130075540-d55a9657595c // indirect
+	github.com/sigstore/protobuf-specs v0.5.3-0.20261201014723-9f0296fcd091 // indirect
 	github.com/sigstore/rekor v1.6.5 // indirect
 	github.com/sigstore/rekor-tiles/v2 v2.4.7 // indirect
 	github.com/sigstore/sigstore v1.11.4 // indirect
