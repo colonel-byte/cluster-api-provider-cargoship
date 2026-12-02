@@ -22,7 +22,7 @@ apiVersion: clusterctl.cluster.x-k8s.io/v1alpha3
 kind: Metadata
 releaseSeries:
   - major: 0 # x-release-please-major
-    minor: 10 # x-release-please-minor
+    minor: 11 # x-release-please-minor
     contract: v1beta2
   # Past series, kept so `clusterctl upgrade` (and tools built on it, like Rancher Turtles) can
   # map the installed version while planning an upgrade to the current one. The entry above is
@@ -30,6 +30,9 @@ releaseSeries:
   # the duplicate is harmless today and is what keeps this series mapped the moment the entry
   # above is bumped to the next release. Each release cuts a new duplicate here. Each contract
   # below is what that series' own metadata.yaml declared at its tag, not an assumption.
+  - major: 0
+    minor: 11
+    contract: v1beta2
   - major: 0
     minor: 10
     contract: v1beta2
