@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.11.0](https://github.com/colonel-byte/cluster-api-provider-cargoship/compare/v0.10.2...v0.11.0) (2026-12-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* **converge:** pass the machine providerID to the kubelet via cargoship v0.45.0 ([#190](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/190))
+
+### Features
+
+* **converge:** pass the machine providerID to the kubelet via cargoship v0.45.0 ([#190](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/190)) ([0e5e116](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/0e5e1164d1ed0269ed5b6bec440294a148f2cff6))
+
+
+### Miscellaneous
+
+* **deps:** update github.com/sigstore/protobuf-specs digest to 278083d ([#188](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/188)) ([f320c00](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/f320c006e16dc6d0ee89d6cebbbe0cecdfcb9593))
+* **deps:** update github.com/sigstore/protobuf-specs digest to 9f0296f ([#185](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/185)) ([660afad](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/660afad61f5393e0808a30e9d3f2457855e8f9f9))
+* **deps:** update google ([#189](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/189)) ([539106f](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/539106f8f479689d23e236729da38c41d3fc6ccf))
+* **deps:** update google to 828f6ef ([#186](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/186)) ([fb440c9](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/fb440c97005de9beb67566eb38fe3acc4b9caf2d))
+
 ## [0.10.2](https://github.com/colonel-byte/cluster-api-provider-cargoship/compare/v0.10.1...v0.10.2) (2026-11-30)
 
 
