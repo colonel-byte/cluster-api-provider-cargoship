@@ -108,6 +108,15 @@ func TestFingerprintChanges(t *testing.T) {
 			},
 		},
 		{
+			// The infrastructure provider usually stamps providerID after the first converge
+			// already ran, so its appearance has to count as a change or it never reaches the
+			// kubelet.
+			name: "a provider id appears",
+			mutate: func(d *DesiredState) {
+				d.Hosts[1].ProviderID = "lxc:///fleet-md-0-abc"
+			},
+		},
+		{
 			name: "the endpoint changes",
 			mutate: func(d *DesiredState) {
 				d.Endpoint = "other.example"
