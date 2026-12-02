@@ -80,6 +80,9 @@ func TestBuildInventory(t *testing.T) {
 	t.Parallel()
 	key := testKey(t)
 
+	workerMachine := machine("fleet-md-0-abc", false, "gpu", internal("10.0.0.21"))
+	workerMachine.Spec.ProviderID = "lxc:///fleet-md-0-abc"
+
 	in := Input{
 		ClusterName: "fleet",
 		Endpoint:    "api.fleet.example",
@@ -90,7 +93,7 @@ func TestBuildInventory(t *testing.T) {
 		},
 		Machines: []*clusterv1.Machine{
 			// Deliberately out of name order, to prove the sort.
-			machine("fleet-md-0-abc", false, "gpu", internal("10.0.0.21")),
+			workerMachine,
 			machine("fleet-cp-0", true, "", internal("10.0.0.11")),
 			// No address yet: the infrastructure provider has not finished. Must be skipped,
 			// not refused -- this is the normal state of a machine mid-provision, and the
@@ -138,6 +141,14 @@ func TestBuildInventory(t *testing.T) {
 	worker := inv.Hosts[1]
 	if worker.Role != RoleWorker {
 		t.Errorf("worker built role %q, want %q", worker.Role, RoleWorker)
+	}
+	// The Machine's providerID reaches the host's engine config, which is how it ends up on
+	// the kubelet's --provider-id. The control-plane machine has none, and that must build too.
+	if got := worker.Host.Engine.ProviderID; got != "lxc:///fleet-md-0-abc" {
+		t.Errorf("worker provider id = %q, want lxc:///fleet-md-0-abc", got)
+	}
+	if got := cp.Host.Engine.ProviderID; got != "" {
+		t.Errorf("control-plane provider id = %q, want empty", got)
 	}
 	// The MachineDeployment name is the cargoship profile. This is the join that makes a
 	// deployment mean something to cargoship, and it is easy to break by reading the wrong label.

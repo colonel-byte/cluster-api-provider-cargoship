@@ -190,6 +190,12 @@ func BuildInventory(in Input) (*Inventory, error) {
 		host := &cluster.Host{
 			Role:    role(m),
 			Profile: Profile(m),
+			// The infrastructure provider's node identity, passed through to the kubelet's
+			// --provider-id so Cluster API can match the Machine to its Node. Usually present
+			// by the first converge that includes the machine -- core CAPI copies it from the
+			// InfraMachine at the same readiness that produces addresses -- and empty is fine:
+			// cargoship skips it, so bootstrap is never blocked on it.
+			Engine: cluster.HostEngine{ProviderID: m.Spec.ProviderID},
 		}
 		host.ConnectionConfig.SSH = sshConfig
 

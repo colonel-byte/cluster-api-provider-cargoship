@@ -90,6 +90,12 @@ type DesiredHost struct {
 	Role           string `json:"role"`
 	Profile        string `json:"profile,omitempty"`
 	PrivateAddress string `json:"privateAddress,omitempty"`
+	// ProviderID often arrives after the first converge that included the machine, so it is a
+	// fingerprint input: its appearance must re-converge the fleet rather than match the last
+	// hash. omitempty keeps every fingerprint without one exactly as it was. Note the re-apply
+	// only rewrites config.yaml -- a node that already registered without a provider-id keeps
+	// its empty Node.spec.providerID until it re-registers.
+	ProviderID string `json:"providerID,omitempty"`
 }
 
 // Fingerprint returns the hex SHA-256 of the desired state.
@@ -122,6 +128,7 @@ func (i *Inventory) DesiredHosts() []DesiredHost {
 			Role:           h.Role,
 			Profile:        h.Host.Profile,
 			PrivateAddress: h.Host.PrivateAddress,
+			ProviderID:     h.Host.Engine.ProviderID,
 		})
 	}
 	return out
