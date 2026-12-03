@@ -816,7 +816,7 @@ github.com/magefile/mage/sh
 # github.com/masterzen/simplexml v0.0.0-20190410153822-31eea3082786
 ## explicit
 github.com/masterzen/simplexml/dom
-# github.com/masterzen/winrm v0.0.0-20261114181639-d693523ae428
+# github.com/masterzen/winrm v0.0.0-20261203182748-da935e8e1142
 ## explicit; go 1.24.0
 github.com/masterzen/winrm
 github.com/masterzen/winrm/soap
