@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.1](https://github.com/colonel-byte/cluster-api-provider-cargoship/compare/v0.12.0...v0.12.1) (2026-12-04)
+
+
+### Miscellaneous
+
+* **deps:** update module github.com/minio/minlz to v1.3.2 ([#211](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/211)) ([46b511f](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/46b511f7970400979e14dc435310bc62120c3229))
+
 ## [0.12.0](https://github.com/colonel-byte/cluster-api-provider-cargoship/compare/v0.11.0...v0.12.0) (2026-12-04)
 
 
