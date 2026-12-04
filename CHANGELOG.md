@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.12.0](https://github.com/colonel-byte/cluster-api-provider-cargoship/compare/v0.11.0...v0.12.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* **converge:** update cargoship to v0.46.0 and adopt the trust block ([#196](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/196))
+
+### Bug Fixes
+
+* **converge:** update cargoship to v0.46.0 and adopt the trust block ([#196](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/196)) ([b19af29](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/b19af2929026801f4913d09972f92d3534916a2a))
+* **deps:** update module github.com/zarf-dev/zarf to v1.1.0 ([#210](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/210)) ([584e5e4](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/584e5e443a59f34a2dbb1bba13c4f1c63678c960))
+
+
+### Miscellaneous
+
+* **deps:** update all-actions ([#202](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/202)) ([b467510](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/b467510f1c8f6930de0d61988ca10bfad72c2c44))
+* **deps:** update cgr.dev/chainguard/static:latest docker digest to 218b3cb ([#194](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/194)) ([34dd1fb](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/34dd1fb418ec239f9cc9dd045ab7e0d7a1861833))
+* **deps:** update dependency zarf-dev/zarf to v1.1.0 ([#203](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/203)) ([29ee0f5](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/29ee0f57a3435fc9508250a138131f7fa739028c))
+* **deps:** update ghcr.io/renovatebot/renovate docker tag to v45.14.1 ([#204](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/204)) ([86e294b](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/86e294b6b129a7413eebb3b8c422e571b5f17aca))
+* **deps:** update github.com/masterzen/winrm digest to da935e8 ([#195](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/195)) ([df83d99](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/df83d99ca67a4ac1cd205814e203c7cfebb5abf8))
+* **deps:** update github.com/zeebo/xxh3 digest to c6fdb4d ([#191](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/191)) ([f3b8415](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/f3b841505f3be2f412cb281e257b363e3bb92988))
+* **deps:** update google ([#192](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/192)) ([272e01b](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/272e01b8b20f6d3e8a12f1c3ffc7f053ed535551))
+* **deps:** update module filippo.io/age to v1.4.0 ([#205](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/205)) ([a622509](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/a622509bbcc8c6b263e4a009f588a09cc0509b5b))
+* **deps:** update module github.com/coreos/go-oidc/v3 to v3.22.0 ([#206](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/206)) ([18c383a](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/18c383a1fec125f1315da8d81bbe2af6c4d4563e))
+* **deps:** update module github.com/huandu/xstrings to v1.6.7 ([#198](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/198)) ([1c5d6d8](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/1c5d6d885173764b375372c8c11ded8e930f583c))
+* **deps:** update module github.com/onsi/ginkgo/v2 to v2.35.0 ([#207](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/207)) ([0925f0a](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/0925f0a9ecd552db67370f7eefdf952c0c1ebc7f))
+* **deps:** update module github.com/pierrec/lz4/v4 to v4.1.35 ([#199](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/199)) ([e02b460](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/e02b460c1ce377a5eee4803a4ed37c529e404ba6))
+* **deps:** update module github.com/pjbgf/sha1cd to v0.8.0 ([#208](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/208)) ([9f3f6c2](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/9f3f6c245fed383a985da1ce058bc2fd05ef1d10))
+* **deps:** update module github.com/spf13/afero to v1.16.1 ([#200](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/200)) ([5401112](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/5401112d6bf0089a0b33de0989804eaff9eb85cf))
+* **deps:** update openapi ([#201](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/201)) ([308e900](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/308e900681e30ffadf1d3dda244dea474c9cf3c6))
+* **deps:** update opentelemetry to v1.48.0 ([#209](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/209)) ([e79e0c7](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/e79e0c7d26f81ec397d8ed0405409a5c48318054))
+* **deps:** update sigstore ([#197](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/197)) ([3e40157](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/3e40157cfe0f39f8a80bbe96a5e68085e56cf73a))
+
 ## [0.11.0](https://github.com/colonel-byte/cluster-api-provider-cargoship/compare/v0.10.2...v0.11.0) (2026-12-02)
 
 
