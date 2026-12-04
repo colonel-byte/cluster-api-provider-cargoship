@@ -279,7 +279,11 @@ func DecodeClusterConfig(raw []byte) (cluster.Config, error) {
 // Nothing here is a second implementation of those checks. Each one calls the cargoship function
 // that will run later anyway, so this cannot come to disagree with what an apply enforces.
 func validateClusterConfig(cfg cluster.Config) error {
-	if err := cluster.ValidateTrustedSources(cfg.TrustedSources); err != nil {
+	if err := cluster.ValidateTrustedSources(cfg.Trust.Sources); err != nil {
+		return err
+	}
+
+	if err := cluster.ValidateTrustedInterfaces(cfg.Trust.Interfaces); err != nil {
 		return err
 	}
 
