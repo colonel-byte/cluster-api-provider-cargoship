@@ -964,8 +964,8 @@ github.com/prometheus/procfs/internal/parsers
 github.com/pterm/pterm
 github.com/pterm/pterm/internal
 github.com/pterm/pterm/internal/color
-# github.com/sassoftware/relic/v8 v8.2.0
-## explicit; go 1.22.0
+# github.com/sassoftware/relic/v8 v8.3.0
+## explicit; go 1.26.0
 github.com/sassoftware/relic/v8/lib/pkcs7
 github.com/sassoftware/relic/v8/lib/x509tools
 github.com/sassoftware/relic/v8/signers/sigerrors
