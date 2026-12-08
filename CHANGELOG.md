@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.12.1](https://github.com/colonel-byte/cluster-api-provider-cargoship/compare/v0.12.0...v0.12.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **deps:** update module golang.org/x/crypto to v0.60.0 ([#223](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/223)) ([075a753](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/075a753106626efa7a57192746c1de8245f2c287))
+
+
+### Miscellaneous
+
+* **deps:** update all-actions ([#216](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/216)) ([016d3e0](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/016d3e07d756b82198552935d0150ed6203300b9))
+* **deps:** update ghcr.io/renovatebot/renovate docker tag to v45.16.2 ([#213](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/213)) ([de9be6d](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/de9be6d17671001bbc8dd0200561925bd21e17ca))
+* **deps:** update ghcr.io/renovatebot/renovate docker tag to v45.16.2 ([#214](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/214)) ([3b243ba](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/3b243bab32c217011330d7c4301b8fd504097dc4))
+* **deps:** update ghcr.io/renovatebot/renovate docker tag to v45.19.1 ([#217](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/217)) ([9c286fb](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/9c286fb32ab4f49bbb74b6a32bb2f92d12d0f49e))
+* **deps:** update ghcr.io/renovatebot/renovate docker tag to v45.19.1 ([#219](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/219)) ([2d62198](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/2d621984ed4367ddbb351b580041277b1e9759d4))
+* **deps:** update github.com/zeebo/xxh3 digest to 3cb739c ([#215](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/215)) ([24d801a](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/24d801adb6342f50360175bee2f66ee255d6956e))
+* **deps:** update module github.com/jedisct1/go-minisign to v0.3.1 ([#221](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/221)) ([5e7373a](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/5e7373a4b4f5c85423d7c3c8197f6765651dd419))
+* **deps:** update module github.com/minio/minlz to v1.3.2 ([#211](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/211)) ([46b511f](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/46b511f7970400979e14dc435310bc62120c3229))
+* **deps:** update module github.com/sassoftware/relic/v8 to v8.3.0 ([#222](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/222)) ([4dce842](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/4dce84271a95e681df3e038b894badb992a79742))
+* **deps:** update module github.com/sigstore/rekor-tiles/v2 to v2.4.9 ([#218](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/218)) ([998cf8e](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/998cf8e028e9162630fed9427e0eb890cd7484ff))
+* **deps:** update openapi ([#220](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/220)) ([1338739](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/13387392a54b7de37668295c9d27b4373bd43cdf))
+
 ## [0.12.0](https://github.com/colonel-byte/cluster-api-provider-cargoship/compare/v0.11.0...v0.12.0) (2026-12-04)
 
 
