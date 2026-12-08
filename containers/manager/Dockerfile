@@ -24,7 +24,7 @@
 # exec into. These controllers hold a cluster-wide SSH key in memory, which is the single most
 # valuable thing in the management cluster, so the image has nothing in it that could read process
 # memory or open a socket.
-FROM cgr.dev/chainguard/static:latest@sha256:218b3cb8fca3cd3a092905bf31228eaa4f1f9e5c3034ebfb3939e2661b2fec44
+FROM cgr.dev/chainguard/static:latest@sha256:9616212efb30553fb3426d2ce6dc82ff0c0199b209052683a76401331b654b80
 
 ARG TARGETPLATFORM
 ARG MANAGER
