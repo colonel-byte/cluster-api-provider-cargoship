@@ -96,8 +96,8 @@ jobs:
       # repository needs trivy.
       - name: Run trivy
         env:
-          # renovate: datasource=github-releases depName=aquasecurity/trivy
-          TRIVY_VERSION: "0.76.2"
+          # todo fix renovate tag
+          TRIVY_VERSION: "0.77.0"
         run: |
           curl -fsSL \
             "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" \
