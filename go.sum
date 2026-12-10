@@ -265,6 +265,8 @@ github.com/dustin/go-humanize v1.1.0 h1:dbKTrvD0klcbBV/h4AWJdMuZogJACoMlvWIWZ5b2
 github.com/dustin/go-humanize v1.1.0/go.mod h1:hc1CvRkJMsgxqjmjMQF3QNRAZBwY8AXBAzKYoSX9sFI=
 github.com/eclipse-keypont/crypto11 v1.6.8 h1:4OE1GSUYFWbZb27S2+Glj6bQpiPND5BfnPIFxOCIkKU=
 github.com/eclipse-keypont/crypto11 v1.6.8/go.mod h1:NIBgfiTuqvCyaktz22yE33PB4Aa0dU0M2Uf6QUTfDFk=
+github.com/emicklei/go-restful/v3 v3.13.0 h1:C4Bl2xDndpU6nJ4bc1jXd+uTmYPVUwkD6bFY/oTyCes=
+github.com/emicklei/go-restful/v3 v3.13.0/go.mod h1:6n3XBCmQQb25CM2LCACGz8ukIrRry+4bhvbpWn3mrbc=
 github.com/emirpasic/gods v1.18.1 h1:FXtiHYKDGKCW2KzwZKx0iC0PQmdlorYgdFG9jPXJ1Bc=
 github.com/emirpasic/gods v1.18.1/go.mod h1:8tpGGwCnJ5H4r6BWwaV6OrWmMoPhUl5jm/FMNAnJvWQ=
 github.com/evanphx/json-patch v5.9.11+incompatible h1:ixHHqfcGvxhWkniF1tWxBHA0yb4Z+d1UQi45df52xW8=
@@ -330,6 +332,9 @@ github.com/go-openapi/spec v1.0.2/go.mod h1:EST/+XYtBNCApIt+lcRKRV7QPWi5MscHp/fJ
 github.com/go-openapi/strfmt v0.27.5 h1:5eY3a5ww8oKbq2LXtM5jMec9Kcr9G+Imrf3zwAijWDo=
 github.com/go-openapi/strfmt v0.27.5/go.mod h1:SwN57PtXhi3zS28oAxcdDMdtcrAdBQmijIQJtk46G0I=
 github.com/go-openapi/swag v0.29.2 h1:9n8frkcsuQRA0INU31VbxNxt1zBaHxrHYGEf5BUjFi4=
+github.com/go-openapi/swag v0.29.2/go.mod h1:RkCiX1gCVXWgLOavDXE3ALJrQ/VO2ziiIzOUs3z10xo=
+github.com/go-openapi/swag/cmdutils v0.29.2 h1:cXEzX/nWCODon251f+1HgL75/R4XXML5IZxgLCWMoro=
+github.com/go-openapi/swag/cmdutils v0.29.2/go.mod h1:XziaSVzYqkDvpWXzASfWajw2YvJrLscq610O2XiyqJw=
 github.com/go-openapi/swag/conv v0.29.3 h1:/vaxRbi6PfPJ7g6HqvmdJ0IPyKkANeo+HtkJh/QDdrQ=
 github.com/go-openapi/swag/conv v0.29.3/go.mod h1:Qd/EJRmzwUilbXMtNR9qh+U7NIH+oCx14TWyC4pzZWM=
 github.com/go-openapi/swag/fileutils v0.29.3 h1:p+4vok5vLSAO4D59z2pF/jDTh3cm0QyOjfJ2mzwwh7s=
@@ -342,6 +347,8 @@ github.com/go-openapi/swag/loading v0.29.3 h1:vQR/DlDXYSTacBh7sDLX8GGKLa34K9XP0Z
 github.com/go-openapi/swag/loading v0.29.3/go.mod h1:UTHC1ElgJgd6hyDWLKsQQQ+ctOpbGou9Li0bU6YXWOA=
 github.com/go-openapi/swag/mangling v0.29.3 h1:bZYiYi7nn+G1Ou7YFKJi63HL2upZWYaE+2cuUThp6N0=
 github.com/go-openapi/swag/mangling v0.29.3/go.mod h1:4QdO0G7O0URCr2YNDE8n243Xn2sQuTUO3BtJDIQHy0k=
+github.com/go-openapi/swag/netutils v0.29.2 h1:dBli6jyUa93sDS/XYWShJzf4+nnVfFKfvY9SLUaUzB8=
+github.com/go-openapi/swag/netutils v0.29.2/go.mod h1:1pM6Xg/Um8E1eps3umWl8Hme3ByWXOtHsvFC0CULHUE=
 github.com/go-openapi/swag/pools v0.29.3 h1:EPno+8co2WEVgXxplC1DDLVHKZ5KJIWBVTz2wf7psgc=
 github.com/go-openapi/swag/pools v0.29.3/go.mod h1:sha8gSzKH7U9rGlVpkKQzlicApUrxNsCzxGxzcFWpbs=
 github.com/go-openapi/swag/stringutils v0.29.3 h1:M3ZYfZ4TjQtWtEqPq6uw1g2N74hb/EnD5SK6Uj1264U=
@@ -1022,8 +1029,8 @@ k8s.io/gengo/v2 v2.0.0-20260408192533-25e2208e0dc3 h1:3L6PNkMLXkU/pz3jWzaaIUz0Rs
 k8s.io/gengo/v2 v2.0.0-20260408192533-25e2208e0dc3/go.mod h1:yvyl3l9E+UxlqOMUULdKTAYB0rEhsmjr7+2Vb/1pCSo=
 k8s.io/klog/v2 v2.140.0 h1:Tf+J3AH7xnUzZyVVXhTgGhEKnFqye14aadWv7bzXdzc=
 k8s.io/klog/v2 v2.140.0/go.mod h1:o+/RWfJ6PwpnFn7OyAG3QnO47BFsymfEfrz6XyYSSp0=
-k8s.io/kube-openapi v0.0.0-20261124193638-7c5f465a2be7 h1:xrCLdmNknWw427UBa0lmb8aabxRFhTwMrQ44meDsrIM=
-k8s.io/kube-openapi v0.0.0-20261124193638-7c5f465a2be7/go.mod h1:ijAJHxCK/9OftZdcKwI5BHyIeRUeoKe1ldIyM4JHMts=
+k8s.io/kube-openapi v0.0.0-20260721132016-d427ff9ee9ad h1:oXImqH8mQNk7PmvzKhmN3ddJoY6OnyM225MXwGHPm0A=
+k8s.io/kube-openapi v0.0.0-20260721132016-d427ff9ee9ad/go.mod h1:0/mqHCVhlumdJ3BhCfnjSZQE037nAhNodh1/hK0T8/I=
 k8s.io/utils v0.0.0-20261209134722-0fdc4ec4e9cd h1:3n5CYAudpjP/MsTxogR/suV8TSbrtPgDvh/hdaVfo+Q=
 k8s.io/utils v0.0.0-20261209134722-0fdc4ec4e9cd/go.mod h1:DdQ0BJxlQtuMlKDqdg7X5IMMQCXIk2b3d1/4M9OhUYo=
 oras.land/oras-go/v2 v2.7.1 h1:Yq8qSNu/9VC8XmQlpSoyYDOi8vNVfFIRvmoTqus+OCU=
@@ -1058,8 +1065,6 @@ sigs.k8s.io/release-utils v0.12.5 h1:/Ybntn/M7sK+6XjaH88y3pfx3tpJod3WKiItxoS4igg
 sigs.k8s.io/release-utils v0.12.5/go.mod h1:rL6dEVB93VNU8Bd3l8tnh98hR9yoqMMn/puxlCU5buw=
 sigs.k8s.io/structured-merge-diff/v6 v6.4.2 h1:qdOxHwrl2Kaag1aQEarlYcOA9vSyGCp3CIki3aW8c4Q=
 sigs.k8s.io/structured-merge-diff/v6 v6.4.2/go.mod h1:M3W8sfWvn2HhQDIbGWj3S099YozAsymCo/wrT5ohRUE=
-sigs.k8s.io/structured-merge-diff/v7 v7.0.0 h1:LnKTE1vO6tDITDMVOJ5oCsWauLIAPJnV9egetSfUCpI=
-sigs.k8s.io/structured-merge-diff/v7 v7.0.0/go.mod h1:xKoMSgtnJnkfRR+CTNSQ1dBVhkKJR5OQl5RxX/OqHbI=
 sigs.k8s.io/yaml v1.6.0 h1:G8fkbMSAFqgEFgh4b1wmtzDnioxFCUgTZhlbj5P9QYs=
 sigs.k8s.io/yaml v1.6.0/go.mod h1:796bPqUfzR/0jLAl6XjHl3Ck7MiyVv8dbTdyT3/pMf4=
 software.sslmate.com/src/go-pkcs12 v0.8.0 h1:uiP5KgZodZfdCs6lsVXnN+BDWWVtq3UNTy2nra47Iro=
