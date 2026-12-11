@@ -1,5 +1,52 @@
 # Changelog
 
+## [0.13.0](https://github.com/colonel-byte/cluster-api-provider-cargoship/compare/v0.12.1...v0.13.0) (2026-12-11)
+
+
+### ⚠ BREAKING CHANGES
+
+* **deps:** update cargoship to v0.47.1 ([#254](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/254))
+
+### Bug Fixes
+
+* **deps:** update go to 1.27.5 ([#255](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/255)) ([ea58447](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/ea58447462b2cf192f966c0ece8242b02ce21db9))
+* **deps:** update golang ([#252](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/252)) ([a434115](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/a43411592f59180b193d9822bd5815d058c51a1c))
+
+
+### Miscellaneous
+
+* **deps:** update cargoship to v0.47.1 ([#254](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/254)) ([bf5ef43](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/bf5ef436f0aac1f44c58451bee26df7f80185972))
+* **deps:** update cgr.dev/chainguard/static:latest docker digest to 9616212 ([#227](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/227)) ([7e8c67f](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/7e8c67f66429e01a0aa507912bb2b871ed881c55))
+* **deps:** update ghcr.io/renovatebot/renovate docker tag to v45.19.2 ([#224](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/224)) ([cdeaebe](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/cdeaebee5dd9655ec120a89e6314cdc7e18d15c3))
+* **deps:** update ghcr.io/renovatebot/renovate docker tag to v45.19.2 ([#225](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/225)) ([ecafc48](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/ecafc48aa985f59079f9a20640c8d5a6fb586431))
+* **deps:** update github.com/digitorus/pkcs7 digest to 7cfcfa4 ([#228](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/228)) ([6a505db](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/6a505db03952ea76c60817a2712c6002f4d4e88f))
+* **deps:** update github.com/sigstore/protobuf-specs digest to 835da66 ([#237](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/237)) ([d2587c0](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/d2587c0269af900aadce4eed2e847538c2bbcb75))
+* **deps:** update github/codeql-action action to v4.39.6 ([#244](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/244)) ([f3846fc](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/f3846fc973dd0269b5e09b0f44532f1cde24dd1d))
+* **deps:** update google ([#241](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/241)) ([6294a44](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/6294a440aa841d3d3eac0a8bf5fb5fc9b927daa2))
+* **deps:** update googleapis/release-please-action action to v5.0.1 ([#238](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/238)) ([ac6a1dd](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/ac6a1dd352720dc46c3fc92496958e9b9644d486))
+* **deps:** update googleapis/release-please-action action to v5.0.2 ([#249](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/249)) ([b8887a6](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/b8887a6a9b0d673e7c6b002a338a544d119f2c28))
+* **deps:** update module github.com/docker/cli to v29.10.2+incompatible ([#253](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/253)) ([b67ff36](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/b67ff36fbbd2f78020d5ea1685471e6fa8e32ea9))
+* **deps:** update module github.com/docker/docker-credential-helpers to v0.9.14 ([#245](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/245)) ([39685d6](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/39685d6bf1dfd38da142f66f400def8ba56fe9d8))
+* **deps:** update module github.com/go-openapi/jsonpointer to v1.0.4 ([#229](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/229)) ([d9e27c1](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/d9e27c15d916796a5c281e989524b6948afbbfee))
+* **deps:** update module github.com/google/gnostic-models to v0.7.2 ([#230](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/230)) ([1f7ea2d](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/1f7ea2d170a811d10fbd3c4adb00a36b05fdfb89))
+* **deps:** update module github.com/google/gnostic-models to v0.7.3 ([#250](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/250)) ([1c133ee](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/1c133eeea50bfc5576be7dbedc340bdad3e417d3))
+* **deps:** update module github.com/huandu/xstrings to v1.6.8 ([#232](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/232)) ([4606a2e](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/4606a2e5cbc1dc7710aa62c1afb6086d69173908))
+* **deps:** update module github.com/jedisct1/go-minisign to v0.3.2 ([#233](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/233)) ([5791799](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/5791799d0572ddd62c14b3a07f5ca6e8579cf3b9))
+* **deps:** update module github.com/lithammer/fuzzysearch to v1.1.9 ([#239](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/239)) ([14f4526](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/14f45267409342ac3793aa19d2aec9fca0468cb8))
+* **deps:** update module github.com/mattn/go-runewidth to v0.0.32 ([#240](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/240)) ([1e2d697](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/1e2d697fbfd4d1adeabb0d99681810a3b7ee2098))
+* **deps:** update module github.com/onsi/ginkgo/v2 to v2.36.0 ([#235](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/235)) ([e838fd8](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/e838fd85b872ed91a8d5c919ebaf99a6121ec9af))
+* **deps:** update module github.com/onsi/gomega to v1.45.0 ([#236](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/236)) ([90dd8b2](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/90dd8b2106d5475a70c3dbcaa4a60d78aae20481))
+* **deps:** update module github.com/zeebo/xxh3 to v1.2.0 ([#234](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/234)) ([6ca7be6](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/6ca7be64d7c6674ff8b30fb2a999708741f4a535))
+* **deps:** update module golang.org/x/net to v0.64.0 ([#242](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/242)) ([6bea28d](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/6bea28d2635b32bdbfbd6b07dbdc3ec9ddc9467e))
+* **deps:** update module golang.org/x/sys to v0.51.0 ([#247](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/247)) ([e1c6dba](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/e1c6dba68741140a53d514ac0f6c5354ed956d05))
+* **deps:** update module google.golang.org/grpc to v1.85.1 ([#246](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/246)) ([53f5c92](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/53f5c92a1e4fb6177a97482bd41939770dddaff7))
+
+
+### CI/CD
+
+* **renovate:** remove funky tag ([#243](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/243)) ([4498c53](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/4498c5366b49ff41b815edfea1ff290ebdbf3f5d))
+* **renovate:** remove pinning version ([#231](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/231)) ([1ab0bc7](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/1ab0bc7c18ca80d7264acb397407b537dd603f7c))
+
 ## [0.12.1](https://github.com/colonel-byte/cluster-api-provider-cargoship/compare/v0.12.0...v0.12.1) (2026-12-07)
 
 
