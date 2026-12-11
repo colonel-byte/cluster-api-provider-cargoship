@@ -1,6 +1,6 @@
 module github.com/colonel-byte/cluster-api-provider-cargoship
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/colonel-byte/cargoship v0.47.1
