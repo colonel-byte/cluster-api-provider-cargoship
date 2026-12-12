@@ -49,7 +49,7 @@ kubectl create secret generic fleet-ssh \
   --from-file=ssh-privatekey=cluster-key
 ```
 
-The key is read into memory and handed to the SSH client as an auth method. It is never written to the controller's filesystem - the bootstrap provider derives the public half from the same secret and authorizes it on every machine, so there is no second key to keep in step.
+The converge runs in a Job in the `CargoshipControlPlane`'s namespace, not in the controller: `kubectl logs job/<name>-converge` follows one, and it carries on across a controller restart. The key is mounted into that Job's pod from a secret the controller writes for it, and handed to the SSH client as an auth method. The bootstrap provider derives the public half from the same secret and authorizes it on every machine, so there is no second key to keep in step.
 
 A control plane:
 

@@ -14,8 +14,9 @@
 
 // Package sshkey reads the controller's SSH key out of a secret.
 //
-// The key never reaches a filesystem. The bytes are read from the API server, handed to rig as an
-// in-memory auth method, and that is the whole lifecycle -- see pkg/converge.SSHParams. This
+// The bytes are read from the API server and handed to rig as an auth method, by way of the
+// secret a converge pod mounts -- see pkg/converge.SSHParams and
+// docs/agent/choice-converge-job.md. This
 // package exists because both controllers need the same two things from the same secret: the
 // bootstrap provider needs the public half to authorize, and the control-plane provider needs the
 // private half to connect.

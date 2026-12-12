@@ -8,6 +8,8 @@ The controller reads secrets through a cluster-wide `ClusterRole` - it has to, b
 
 For the SSH key that is worse than reading the secret. The bootstrap provider derives the public half of whatever key the control plane names and publishes it into each machine's bootstrap data, so the borrower ends up with a fleet that the borrowed key opens, while the namespace that owns the key sees nothing happen at all. A field that is harmless on a pull secret is a privilege escalation on that one, and they are the same field.
 
+Since the converge moved into a Job, permitting a namespace also means the SSH key and registry credentials read from it are copied into the borrowing control plane's namespace, in the spec secret its converge pod mounts - see [`choice-converge-job.md`](choice-converge-job.md). That is one more reason for the default.
+
 Opening it up later is a flag value. Closing it down later is a breaking change for every cluster that had come to rely on it, which is the asymmetry the default follows from.
 
 ## No startup validation of the two things it interacts badly with

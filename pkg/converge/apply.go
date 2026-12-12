@@ -86,7 +86,7 @@ type Options struct {
 // Paths are the two directories cargoship needs to be writable.
 //
 // They are set as process-wide globals rather than passed per call, which is cargoship's own
-// shape, so a controller sets them once at startup rather than per reconcile. There is nothing
+// shape, so a process sets them once at startup. There is nothing
 // else: an apply writes no kubeconfig when asked not to, writes no run receipt at all, and its
 // cluster lock lives on the remote hosts.
 type Paths struct {
@@ -272,11 +272,7 @@ func checkK3SDatastore(d *distrov1.Distro, opts Options) error {
 // takes it away again.
 //
 // A file because that is the only shape the library takes: signing.VerifyBlobOptions.Key is a
-// path. This is not the exception to the SSH key never reaching a filesystem -- see
-// docs/agent/choice-in-memory-ssh-key.md -- it is the public half of a signing keypair, which a
-// file discloses nothing by holding. Not the env:// reference cargoship also accepts, which looks
-// like the way to avoid a file and is not: an environment variable is process-wide, and two
-// clusters converging at once in one manager would each overwrite the other's key.
+// path. It is the public half of a signing keypair, which a file discloses nothing by holding.
 //
 // It is written into the directory packages are extracted into,
 // so it lands on the mounted volume rather than the pod's writable layer, and the caller's defer
