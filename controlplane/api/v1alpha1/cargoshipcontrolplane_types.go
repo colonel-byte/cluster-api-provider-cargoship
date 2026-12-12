@@ -241,9 +241,10 @@ type CargoshipControlPlaneMachineTemplateSpec struct {
 type DistroSource struct {
 	// ociRef is the package OCI reference, e.g. "oci://ghcr.io/example/k3s@sha256:...".
 	//
-	// A tag is resolved to a digest once and the digest is recorded in status.distro.digest.
-	// Every later reconcile uses the digest, so a tag that moves underneath a running cluster
-	// does not silently change what the fleet converges to; change the reference to adopt it.
+	// A tag is resolved to a digest once, the first time a converge is started for it, and the
+	// digest is recorded in status.distro.digest. Every later converge pulls that digest, so a
+	// tag that moves underneath a running cluster does not silently change what the fleet
+	// converges to; change the reference to adopt it.
 	// +optional
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=2048
@@ -625,11 +626,13 @@ type DistroStatus struct {
 	// +kubebuilder:validation:MaxLength=2048
 	Ref string `json:"ref,omitempty"`
 
-	// digest is the package digest, set only when the reference named one.
+	// digest is the digest of the package the fleet is converged to: the one the reference
+	// names, or the one a tag resolved to the first time a converge was started for it.
 	//
-	// It is empty for a tagged reference, which is also the case in which this provider cannot
-	// tell that a republished package has changed. Pin the reference to a digest where that
-	// matters; see docs/agent/choice-distro-pinning.md.
+	// It is the digest of the package's manifest, so the repository of ref followed by "@" and
+	// this value is a reference that can be pulled. It is empty until a converge has been
+	// started for the reference, and it does not move when a tag is republished; see
+	// docs/agent/choice-distro-pinning.md.
 	// +optional
 	// +kubebuilder:validation:MaxLength=256
 	Digest string `json:"digest,omitempty"`

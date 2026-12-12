@@ -1,28 +1,35 @@
-# A tagged distro reference is not re-resolved, and a republished tag is not noticed
+# A tagged distro reference is resolved once, and a republished tag is not followed
 
-`spec.distro.ociRef` is used exactly as given. The desired-state fingerprint hashes the reference string, so a package rebuilt and republished behind the same tag produces the same fingerprint, and no converge runs. **Pin the reference to a digest where that matters.**
+`spec.distro.ociRef` may name a tag. The first time a converge is started for it, the controller resolves the tag to a digest, records the digest in `status.distro.digest`, and hands the converge Job the reference pinned to it. Every later converge for the same reference pulls that digest. A package rebuilt and republished behind the same tag changes nothing: no converge starts, and a converge that starts for another reason - a machine added - installs what the fleet already runs.
 
-This is a limitation of the current version rather than a decision, and it is written down because the obvious fix looks available and is not.
+**Change the reference to adopt a new package.** A new tag or a digest both work, and either drops the recorded digest.
 
-## Why it is not fixed yet
+## Why it is resolved once rather than every time
 
-The primitive is nearly there. `coci.Resolve` returns a `Resolution` whose `Reference` field is already the reference with its tag replaced by the resolved digest - exactly what is wanted. But it takes a `FileSelector`, and for a manifest carrying more than one layer it returns `ErrLayerRequired`:
+This provider has no rollout: a converge upgrades every host in place ([`choice-no-rollout.md`](choice-no-rollout.md)). Re-resolving a tag at every converge would let a registry push turn "add a worker" into an unsupervised upgrade of the whole fleet. Before the converge moved into a Job that is what happened, because cargoship resolved the tag itself on every apply, and it was recorded here as a limitation.
 
-```go
-// pkg/coci/file.go
-var ErrLayerRequired = errors.New("no layer title was selected")
-```
+Resolving once is also what `status.distro.digest` needs to be worth reading. It is the package the fleet was converged to, and it is a reference: `<repository>@<digest>` can be pasted into `ociRef`.
 
-A distro package carries many layers (`metadata`, `images`, `os`, `files` - see `pkg/coci/layers`), so calling `Resolve` with an empty selector fails. `Resolve` is built for per-file artifacts, which is what its callers in cargoship are.
+## Why the fingerprint still hashes the tag
 
-What is missing is a cargoship-side "resolve this reference's root digest, no selector" - the resolution step `coci.Resolve` already does internally before it goes looking for a layer. That is a change in `colonel-byte/cargoship`, not here, and it is a one-function addition rather than anything structural.
+The desired-state fingerprint hashes the reference as written, not the digest. Folding the digest in would mean asking the registry on every reconcile, so a registry that is down would flap the `Converged` condition on a fleet that is already converged. And it would make a republished tag start a converge nobody asked for, which is the thing [`choice-record-discovery.md`](choice-record-discovery.md) gates behind an annotation for packages named by `registry` and `name`.
 
-## What this does and does not break
+So the registry is asked exactly when a converge is about to be stamped and no digest is recorded for the reference - see the `Resolve` call in `reconcileNormal`. A converged fleet resyncing asks it nothing.
 
-- **It does not** stop a new package being adopted. Change `spec.distro.ociRef` and the fingerprint changes. A new tag or a digest both work.
-- **It does** mean `status.distro.digest` is empty for a tagged reference, so there is no record of what a fleet actually converged to. An operator who needs that answer has to pin.
-- **It does not** affect correctness of a converge. Cargoship resolves the reference itself on every apply, so the bytes installed are always whatever the tag points at now. The gap is only in *noticing* that it changed.
+## How it is resolved
 
-A package named by `spec.distro.registry` and `spec.distro.name` rather than referenced is a different case, and a partial answer to the same question: the registry's own record of it carries a digest computed over the package's contents, so a version republished with new contents is noticeable without resolving anything. That digest is not a reference you can pull, and following it is gated on an annotation rather than automatic. See [`choice-record-discovery.md`](choice-record-discovery.md).
+`converge.ResolveDigest` does the first step of cargoship's own pull without the pull: `coci.NewRemote` and `ResolveRoot`, one manifest resolution. An earlier version of this record said the primitive was missing, and that was true only of `coci.Resolve`, which insists on a layer selector and returns `ErrLayerRequired` for a distro package's many layers.
 
-Do not work around this by folding a timestamp or the reconcile count into the fingerprint. That would make the fingerprint change on every pass, which turns the drift interval into "re-converge the entire fleet over SSH every ten minutes" - the cost control the fingerprint exists to provide, removed.
+Three details that are easy to get wrong:
+
+- **The digest is the manifest's, not the index's.** A published package's root is a multi-architecture index. Resolving for an architecture gives the one manifest, and pinning to that means the pod pulls the same package whatever architecture it happens to run on.
+- **The architecture fallback is the pull's.** With `spec.distro.arch` empty the pull matches its own process's architecture and, where nothing matches, takes the package's only manifest. The resolve does both, or the two would disagree about what a reference names.
+- **Credentials are passed per call.** The resolve is handed the pull secret through `oci.WithCredentialFunc`, and answers with no credentials for a registry the secret does not name. It never falls back to the controller's shared Docker configuration, which holds other control planes' credentials. See [`choice-registry-credentials.md`](choice-registry-credentials.md).
+
+## What it leaves
+
+- **A republished tag is not noticed at all for an `ociRef`.** Nothing reports that the tag has moved. A package named by `registry` and `name` does report it, in `status.distro.recordDigest`, and follows it when annotated - in which case every converge resolves the reference again rather than reusing the recorded digest.
+- **The controller has to reach the registry**, with the pull secret and CA the pod would use, whenever it starts a converge for a tag it has not resolved. A reference that already names a digest is never looked up.
+- **Signature verification is still the pod's.** Cargoship verifies a package after pulling it, so there is nothing to verify from a manifest. The digest says which bytes; the pod's check says whose.
+
+Do not work around the first by folding a timestamp or the reconcile count into the fingerprint. That would make the fingerprint change on every pass, which turns the drift interval into "re-converge the entire fleet over SSH every ten minutes" - the cost control the fingerprint exists to provide, removed.

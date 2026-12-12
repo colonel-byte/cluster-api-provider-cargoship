@@ -40,10 +40,9 @@ type DesiredState struct {
 	Endpoint string `json:"endpoint,omitempty"`
 	// DistroRef is the package reference, pinned to a digest where the caller has one.
 	//
-	// A digest makes "the package changed" and "the fleet changed" the same kind of event. A tag
-	// does not: a republished package behind the same tag hashes identically and so triggers no
-	// converge. That is a known limit of the current version rather than a choice; see
-	// docs/agent/choice-distro-pinning.md in the provider repository.
+	// It is the reference as written rather than the digest a tag resolves to: a republished
+	// package behind the same tag hashes identically and so triggers no converge. That is a
+	// choice; see docs/agent/choice-distro-pinning.md.
 	DistroRef string `json:"distroRef,omitempty"`
 	// DistroDigest is the package content digest, where the caller discovered the package
 	// through a registry's own records rather than being handed a reference.
