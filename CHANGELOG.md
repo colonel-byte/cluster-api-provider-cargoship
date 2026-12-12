@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.13.1](https://github.com/colonel-byte/cluster-api-provider-cargoship/compare/v0.13.0...v0.13.1) (2026-12-12)
+
+
+### Miscellaneous
+
+* **deps:** update module github.com/emicklei/go-restful/v3 to v3.14.0 ([#259](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/259)) ([980b4a4](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/980b4a4e436a284581f0402faf39e5c6e982b20d))
+* **deps:** update module github.com/mattn/go-runewidth to v0.0.33 ([#262](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/262)) ([cfbd1c8](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/cfbd1c8495b049711c757fc366b57448801cf5ea))
+* **deps:** update module github.com/minio/minlz to v1.3.3 ([#256](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/256)) ([4a8882b](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/4a8882b7d96c998fa7d785b30448f2b57ab33d8a))
+* **deps:** update module github.com/sigstore/rekor-tiles/v2 to v2.4.10 ([#257](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/257)) ([ec51f87](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/ec51f87b1f928c02a91b2311c1a25c12d13daa80))
+* **deps:** update module google.golang.org/grpc to v1.86.0 ([#260](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/260)) ([20f55e2](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/20f55e247762503f79267a9ceccf870082b7a273))
+* **deps:** update openapi to v0.29.3 ([#258](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/258)) ([a82293b](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/a82293b47f1a6491f3e280c496f7e9d8de153c33))
+
 ## [0.13.0](https://github.com/colonel-byte/cluster-api-provider-cargoship/compare/v0.12.1...v0.13.0) (2026-12-11)
 
 

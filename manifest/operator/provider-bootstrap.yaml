@@ -8,7 +8,7 @@ metadata:
   name: cargoship
   namespace: cabpc-system
 spec:
-  version: v0.13.0 # x-release-please-version
+  version: v0.13.1 # x-release-please-version
   fetchConfig:
     selector:
       matchLabels:
