@@ -153,7 +153,7 @@ require (
 	github.com/masterzen/winrm v0.0.0-20261203182748-da935e8e1142 // indirect
 	github.com/mattn/go-colorable v0.1.16 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
-	github.com/mattn/go-runewidth v0.0.32 // indirect
+	github.com/mattn/go-runewidth v0.0.33 // indirect
 	github.com/mholt/archives v0.1.5 // indirect
 	github.com/mikelolasagasti/xz v1.0.1 // indirect
 	github.com/minio/minlz v1.3.3 // indirect
