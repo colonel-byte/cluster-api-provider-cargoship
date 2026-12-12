@@ -32,6 +32,10 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "converge" {
+		os.Exit(runConverge(os.Args[2:]))
+	}
+
 	var opts manager.Options
 	opts.BindFlags(flag.CommandLine)
 	opts.BindConvergeFlags(flag.CommandLine)
