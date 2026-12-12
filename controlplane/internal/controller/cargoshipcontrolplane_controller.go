@@ -23,6 +23,8 @@ import (
 	"strings"
 	"time"
 
+	batchv1 "k8s.io/api/batch/v1"
+
 	"github.com/colonel-byte/cargoship/pkg/distro"
 	"github.com/colonel-byte/cargoship/pkg/zarfstate"
 
@@ -62,12 +64,6 @@ const (
 	waitForOwner = 2 * time.Second
 )
 
-// ConvergeFunc is the apply itself, as the reconcile calls it.
-//
-// It exists so a test can drive the whole state machine without a fleet to SSH into. The one
-// implementation outside tests is converge.Apply, which SetupWithManager installs.
-type ConvergeFunc func(ctx context.Context, inv *converge.Inventory, opts converge.Options) (*converge.Run, error)
-
 // ZarfStateFunc reads the registry half of a Zarf deployment's state, and the certificate
 // authority for that registry where the cluster holds one.
 //
@@ -79,12 +75,11 @@ type ZarfStateFunc func(ctx context.Context, opts zarfstate.Options) (zarfstate.
 // CargoshipControlPlaneReconciler converges a fleet to a cargoship package.
 type CargoshipControlPlaneReconciler struct {
 	client.Client
-	// Runner holds the in-flight converge. One per manager, not one per reconcile.
-	Runner *converge.Runner
+	// ConvergeImage is the image a converge Job runs: this binary's own, whose converge
+	// subcommand is the other half of convergejob.go.
+	ConvergeImage string
 	// Probe reports whether a host is accepting SSH. Replaced in tests.
 	Probe Prober
-	// Converge is the apply the Runner runs. Replaced in tests.
-	Converge ConvergeFunc
 	// Nodes lists the workload cluster's Nodes, for the gate on releasing a pre-terminate hook.
 	// Replaced in tests.
 	Nodes NodeListFunc
@@ -110,6 +105,11 @@ type CargoshipControlPlaneReconciler struct {
 // +kubebuilder:rbac:groups=cluster.x-k8s.io,resources=machines;machines/status,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups="",resources=secrets,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups="",resources=configmaps,verbs=get;list;watch
+// The converge Job, and the service account its pod reports back through. The role grants that
+// account one verb on one secret, which this manager may hand out because it holds it itself.
+// +kubebuilder:rbac:groups=batch,resources=jobs,verbs=get;list;watch;create;patch;delete
+// +kubebuilder:rbac:groups="",resources=serviceaccounts,verbs=create
+// +kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=roles;rolebindings,verbs=create
 // +kubebuilder:rbac:groups="",resources=events,verbs=create;patch
 // +kubebuilder:rbac:groups=apiextensions.k8s.io,resources=customresourcedefinitions,verbs=get;list;watch
 // Every infrastructure provider's machine kind, because the infrastructure machine each Machine
@@ -124,8 +124,8 @@ type CargoshipControlPlaneReconciler struct {
 //
 // It never blocks on the fleet. Each pass either finds something to do and does it, or finds
 // something to wait for and requeues; the one long operation -- the cargoship apply, which walks
-// every host over SSH and takes minutes -- is started on the Runner and observed by the passes
-// that follow. See the type comment on converge.Runner for why that cannot be a requeue.
+// every host over SSH and takes minutes -- is started in a Job and observed by the passes
+// that follow. See convergejob.go for why that cannot be a requeue.
 func (r *CargoshipControlPlaneReconciler) Reconcile(ctx context.Context, req ctrl.Request) (_ ctrl.Result, reterr error) {
 	logger := log.FromContext(ctx)
 
@@ -199,7 +199,9 @@ func (r *CargoshipControlPlaneReconciler) reconcileNormal(
 	// nothing in this provider gives up, so the Cluster would wait forever.
 	if !cluster.DeletionTimestamp.IsZero() {
 		logger.V(1).Info("the cluster is being deleted, releasing the pre-terminate hooks")
-		r.Runner.Cancel(client.ObjectKeyFromObject(cp).String())
+		if err := r.cancelConverge(ctx, cp); err != nil {
+			return ctrl.Result{}, err
+		}
 		return ctrl.Result{}, r.releasePreTerminateHooks(ctx, machines, everyMachine)
 	}
 
@@ -255,7 +257,7 @@ func (r *CargoshipControlPlaneReconciler) reconcileNormal(
 
 	// 4. Is the leader even accepting SSH? A dial with a short timeout, not a phase: cargoship's
 	//    own retry would sit inside the apply for fifteen minutes waiting for a machine that is
-	//    still booting, holding the runner slot and telling the operator nothing.
+	//    still booting, holding the fleet's one converge and telling the operator nothing.
 	leader := firstController(inv)
 	if ok, err := r.Probe.Reachable(ctx, leader); err != nil || !ok {
 		reason := "the control-plane machine is not accepting ssh yet"
@@ -275,10 +277,10 @@ func (r *CargoshipControlPlaneReconciler) reconcileNormal(
 	//    are staged here instead. Only that form pays for it: a resync of a converged cluster
 	//    then rewrites a Docker configuration file it had no reason to touch, which is the price
 	//    of resolving a name at all.
-	var caBundle []byte
+	var caBundle, dockerConfig []byte
 	staged := cp.Spec.Distro.Name != ""
 	if staged {
-		if caBundle, err = r.stageRegistryAccess(ctx, cp); err != nil {
+		if caBundle, dockerConfig, err = r.stageRegistryAccess(ctx, cp); err != nil {
 			return ctrl.Result{}, err
 		}
 	}
@@ -385,15 +387,16 @@ func (r *CargoshipControlPlaneReconciler) reconcileNormal(
 	//    rewriting it; the CA bundle is read in the reconcile rather than inside the converge so
 	//    that a missing secret is an error on the resource instead of a failure minutes later.
 	if !staged {
-		if caBundle, err = r.stageRegistryAccess(ctx, cp); err != nil {
+		if caBundle, dockerConfig, err = r.stageRegistryAccess(ctx, cp); err != nil {
 			return ctrl.Result{}, err
 		}
 	}
 
-	allowUnmanaged := hasDeletingMachines(machines)
-	key := client.ObjectKeyFromObject(cp).String()
-	run := r.Runner.Start(ctx, key, fingerprint, func(runCtx context.Context) (*converge.Run, error) {
-		return r.Converge(runCtx, inv, converge.Options{
+	run, err := r.startConverge(ctx, cluster, cp, fingerprint, converge.Spec{
+		Fingerprint:  fingerprint,
+		Inventory:    inv,
+		DockerConfig: dockerConfig,
+		Options: converge.Options{
 			Source:                source,
 			Architecture:          cp.Spec.Distro.Arch,
 			CABundle:              caBundle,
@@ -405,10 +408,13 @@ func (r *CargoshipControlPlaneReconciler) reconcileNormal(
 			ModifyFirewall:        cp.Spec.Apply.ModifyFirewall,
 			LabelNodes:            cp.Spec.Apply.LabelNodes,
 			AllowDowngrade:        cp.Spec.Apply.AllowDowngrade,
-			AllowUnmanagedNodes:   allowUnmanaged,
+			AllowUnmanagedNodes:   hasDeletingMachines(machines),
 			Timeout:               time.Duration(cp.Spec.Apply.TimeoutSeconds) * time.Second,
-		})
+		},
 	})
+	if err != nil {
+		return ctrl.Result{}, err
+	}
 
 	switch run.State {
 	case converge.StateRunning:
@@ -424,8 +430,8 @@ func (r *CargoshipControlPlaneReconciler) reconcileNormal(
 		r.recordHosts(cp, inv, run)
 		setCondition(cp, controlplanev1.ConvergedCondition, metav1.ConditionFalse, "ConvergeFailed", run.Err.Error())
 		// Forgotten so the next pass runs again rather than reporting the same failure forever.
-		// The backoff comes from the requeue, not from the runner.
-		if err := r.Runner.Forget(key); err != nil {
+		// The backoff comes from the requeue, not from the Job.
+		if err := r.forgetConverge(ctx, cp); err != nil {
 			return ctrl.Result{}, err
 		}
 		return ctrl.Result{RequeueAfter: waitForInfrastructure}, nil
@@ -457,8 +463,8 @@ func (r *CargoshipControlPlaneReconciler) reconcileNormal(
 				"WaitingForReplacementNodes", hold)
 			logger.Info("holding the pre-terminate hook", "reason", hold)
 			// Deliberately without recording the hash or forgetting the run: the hash would send
-			// the next pass down the up-to-date branch, which releases no hooks, and the runner
-			// answers with this same finished run rather than converging the fleet again.
+			// the next pass down the up-to-date branch, which releases no hooks, and the finished
+			// Job answers with this same outcome rather than converging the fleet again.
 			return ctrl.Result{RequeueAfter: waitForInfrastructure}, nil
 		}
 		if err := r.releasePreTerminateHooks(ctx, machines, deletingOnly); err != nil {
@@ -466,10 +472,10 @@ func (r *CargoshipControlPlaneReconciler) reconcileNormal(
 		}
 
 		cp.Status.LastAppliedHash = fingerprint
-		if err := r.Runner.Forget(key); err != nil {
+		if err := r.forgetConverge(ctx, cp); err != nil {
 			return ctrl.Result{}, err
 		}
-		logger.Info("converged", "hosts", len(inv.Hosts), "changed", run.Result.Changed())
+		logger.Info("converged", "hosts", len(inv.Hosts), "changed", run.Changed)
 		return ctrl.Result{RequeueAfter: r.driftInterval(cp)}, nil
 	}
 
@@ -510,31 +516,44 @@ func adoptRepublished(cp *controlplanev1.CargoshipControlPlane) string {
 	return cp.Status.Distro.RecordDigest
 }
 
-// stageRegistryAccess puts the credentials and the certificates the registry needs in place, and
-// returns the certificates for whatever is about to talk to it.
+// stageRegistryAccess reads the credentials and the certificates the registry needs, and returns
+// both for whatever is about to talk to it: the certificates, and the credentials as a
+// dockerconfigjson payload, nil where the pull is anonymous.
 //
 // The two are together because neither is any use without the other and both report themselves
 // the same way: as a condition on the resource rather than as a failure minutes into a converge.
 // It sets the condition and returns the error, so a caller only has to return it.
+//
+// The credentials are also merged into this process's own Docker configuration when spec.distro
+// names a package rather than referencing one, because resolving the name reads the registry from
+// here. A converge never reads that file: its pod is handed the payload.
 func (r *CargoshipControlPlaneReconciler) stageRegistryAccess(
 	ctx context.Context,
 	cp *controlplanev1.CargoshipControlPlane,
-) ([]byte, error) {
+) (caBundle, dockerConfig []byte, err error) {
 	if cp.Spec.Distro.FromZarfState {
-		return r.stageFromZarfState(ctx, cp)
+		caBundle, dockerConfig, err = r.stageFromZarfState(ctx, cp)
+		if err != nil {
+			return nil, nil, err
+		}
+	} else {
+		if dockerConfig, err = r.pullSecret(ctx, cp); err != nil {
+			setCondition(cp, controlplanev1.ConvergedCondition, metav1.ConditionFalse, "PullSecretUnusable", err.Error())
+			return nil, nil, err
+		}
+		if caBundle, err = r.caBundle(ctx, cp); err != nil {
+			setCondition(cp, controlplanev1.ConvergedCondition, metav1.ConditionFalse, "CABundleUnusable", err.Error())
+			return nil, nil, err
+		}
 	}
 
-	if err := r.writePullSecret(ctx, cp); err != nil {
-		setCondition(cp, controlplanev1.ConvergedCondition, metav1.ConditionFalse, "PullSecretUnusable", err.Error())
-		return nil, err
+	if cp.Spec.Distro.Name != "" && len(dockerConfig) > 0 {
+		if err := dockerconfig.Merge(dockerConfig); err != nil {
+			setCondition(cp, controlplanev1.ConvergedCondition, metav1.ConditionFalse, "PullSecretUnusable", err.Error())
+			return nil, nil, err
+		}
 	}
-
-	caBundle, err := r.caBundle(ctx, cp)
-	if err != nil {
-		setCondition(cp, controlplanev1.ConvergedCondition, metav1.ConditionFalse, "CABundleUnusable", err.Error())
-		return nil, err
-	}
-	return caBundle, nil
+	return caBundle, dockerConfig, nil
 }
 
 // stageFromZarfState does the same for a registry a Zarf deployment stood up, reading what it
@@ -547,11 +566,11 @@ func (r *CargoshipControlPlaneReconciler) stageRegistryAccess(
 func (r *CargoshipControlPlaneReconciler) stageFromZarfState(
 	ctx context.Context,
 	cp *controlplanev1.CargoshipControlPlane,
-) ([]byte, error) {
+) (caBundle, dockerConfig []byte, err error) {
 	registry, caBundle, err := r.ZarfState(ctx, zarfstate.Options{RESTConfig: r.RESTConfig})
 	if err != nil {
 		setCondition(cp, controlplanev1.ConvergedCondition, metav1.ConditionFalse, "ZarfStateUnreadable", err.Error())
-		return nil, err
+		return nil, nil, err
 	}
 
 	// Attempted rather than refused, which is the opposite of what the state's mTLS strategy
@@ -574,11 +593,12 @@ func (r *CargoshipControlPlaneReconciler) stageFromZarfState(
 		username, password = registry.PushUsername, registry.PushPassword
 	}
 
-	if err := dockerconfig.MergeCredential(registryHost(cp.Spec.Distro.Registry), username, password); err != nil {
+	dockerConfig, err = dockerconfig.Credential(registryHost(cp.Spec.Distro.Registry), username, password)
+	if err != nil {
 		setCondition(cp, controlplanev1.ConvergedCondition, metav1.ConditionFalse, "ZarfStateUnusable", err.Error())
-		return nil, err
+		return nil, nil, err
 	}
-	return caBundle, nil
+	return caBundle, dockerConfig, nil
 }
 
 // zarfState reads a Zarf deployment's registry and the CA that signed its certificate.
@@ -669,38 +689,38 @@ func (r *CargoshipControlPlaneReconciler) signatureKey(
 	return pub, nil
 }
 
-// writePullSecret merges the registry credentials spec.distro.pullSecretRef names into the Docker
-// config file the pull reads, and does nothing when the field is unset.
+// pullSecret returns the registry credentials spec.distro.pullSecretRef names, as the
+// dockerconfigjson payload the pull reads, and nil when the field is unset.
 //
 // A missing or malformed secret is returned as an error rather than ignored. Falling back to
 // anonymous access would turn "the credentials are wrong" into a pull that fails deep inside
 // cargoship with a 401 against a registry the operator believed they had authenticated to.
-func (r *CargoshipControlPlaneReconciler) writePullSecret(
+func (r *CargoshipControlPlaneReconciler) pullSecret(
 	ctx context.Context,
 	cp *controlplanev1.CargoshipControlPlane,
-) error {
+) ([]byte, error) {
 	if cp.Spec.Distro.PullSecretRef == nil {
-		return nil
+		return nil, nil
 	}
 
 	key, err := cp.Spec.Distro.PullSecretRef.Key(cp.Namespace, r.SecretNamespaces)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	secret := &corev1.Secret{}
 	if err := r.Get(ctx, key, secret); err != nil {
-		return fmt.Errorf("unable to read the pull secret %s: %w", key, err)
+		return nil, fmt.Errorf("unable to read the pull secret %s: %w", key, err)
 	}
 
 	payload, ok := secret.Data[corev1.DockerConfigJsonKey]
 	if !ok {
-		return fmt.Errorf("pull secret %s has no %q field: it must be a kubernetes.io/dockerconfigjson secret",
+		return nil, fmt.Errorf("pull secret %s has no %q field: it must be a kubernetes.io/dockerconfigjson secret",
 			key, corev1.DockerConfigJsonKey)
 	}
-	if err := dockerconfig.Merge(payload); err != nil {
-		return fmt.Errorf("unable to use the pull secret %s: %w", key, err)
+	if err := dockerconfig.Validate(payload); err != nil {
+		return nil, fmt.Errorf("unable to use the pull secret %s: %w", key, err)
 	}
-	return nil
+	return payload, nil
 }
 
 // buildInventory decodes the cluster config and builds the cargoship inventory.
@@ -731,7 +751,7 @@ func (r *CargoshipControlPlaneReconciler) buildInventory(
 	}
 
 	// Values are resolved from the referents into the decoded config the same way registry
-	// credentials are below: in memory, never into the resource, so raw -- which the fingerprint
+	// credentials are below: never into the resource, so raw -- which the fingerprint
 	// hashes -- stays exactly what the API server stored, and only the merged values' hash joins
 	// the fingerprint.
 	valuesSources, err := r.resolveValuesFrom(ctx, cp)
@@ -899,7 +919,7 @@ func (r *CargoshipControlPlaneReconciler) recordHosts(
 	}
 
 	out := make([]controlplanev1.HostStatus, 0, len(inv.Hosts))
-	for _, summary := range run.Result.HostSummaries() {
+	for _, summary := range run.Hosts {
 		status := controlplanev1.HostStatus{
 			Address: summary.Host,
 			Changed: summary.Changed,
@@ -1018,14 +1038,8 @@ func (r *CargoshipControlPlaneReconciler) writeKubeConfig(
 
 // SetupWithManager wires the reconciler up.
 func (r *CargoshipControlPlaneReconciler) SetupWithManager(mgr ctrl.Manager) error {
-	if r.Runner == nil {
-		r.Runner = converge.NewRunner()
-	}
 	if r.Probe == nil {
 		r.Probe = &DialProbe{}
-	}
-	if r.Converge == nil {
-		r.Converge = converge.Apply
 	}
 	if r.Nodes == nil {
 		r.Nodes = r.workloadNodes
@@ -1043,6 +1057,7 @@ func (r *CargoshipControlPlaneReconciler) SetupWithManager(mgr ctrl.Manager) err
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&controlplanev1.CargoshipControlPlane{}).
 		Owns(&clusterv1.Machine{}).
+		Owns(&batchv1.Job{}).
 		// Worker machines are not owned by this control plane but are part of its converge, so
 		// nothing else would wake it when one appears, gets an address, or is deleted. This watch
 		// is what makes a MachineDeployment scale-up join the fleet without waiting for the drift

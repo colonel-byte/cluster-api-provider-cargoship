@@ -66,7 +66,7 @@ func TestStageFromZarfState(t *testing.T) {
 		}
 		cp := zarfControlPlane()
 
-		caBundle, err := r.stageRegistryAccess(context.Background(), cp)
+		caBundle, _, err := r.stageRegistryAccess(context.Background(), cp)
 		if err != nil {
 			t.Fatalf("stageRegistryAccess() error = %v", err)
 		}
@@ -96,7 +96,7 @@ func TestStageFromZarfState(t *testing.T) {
 			},
 		}
 
-		if _, err := r.stageRegistryAccess(context.Background(), zarfControlPlane()); err != nil {
+		if _, _, err := r.stageRegistryAccess(context.Background(), zarfControlPlane()); err != nil {
 			t.Fatalf("stageRegistryAccess() error = %v", err)
 		}
 
@@ -119,7 +119,7 @@ func TestStageFromZarfState(t *testing.T) {
 
 		// Zarf verifies a client certificate where one is offered and never requires it, so the
 		// strategy is a log line rather than a refusal. See choice-registry-credentials.md.
-		caBundle, err := r.stageRegistryAccess(context.Background(), cp)
+		caBundle, _, err := r.stageRegistryAccess(context.Background(), cp)
 		if err != nil {
 			t.Fatalf("stageRegistryAccess() error = %v, want the mTLS strategy to be no obstacle", err)
 		}
@@ -140,7 +140,7 @@ func TestStageFromZarfState(t *testing.T) {
 		}
 		cp := zarfControlPlane()
 
-		if _, err := r.stageRegistryAccess(context.Background(), cp); err == nil {
+		if _, _, err := r.stageRegistryAccess(context.Background(), cp); err == nil {
 			t.Fatal("stageRegistryAccess() error = nil, want the read failure")
 		}
 		if reason := convergedReason(cp); reason != "ZarfStateUnreadable" {

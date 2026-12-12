@@ -75,11 +75,21 @@ func Use(dir string) error {
 // path: the credential store is keyed by that string, so an entry written under a prefixed
 // registry would never be found.
 func MergeCredential(host, username, password string) error {
+	payload, err := Credential(host, username, password)
+	if err != nil {
+		return err
+	}
+	return Merge(payload)
+}
+
+// Credential is one registry's username and password as a dockerconfigjson payload, for a caller
+// that hands the file to another process rather than merging it into this one's.
+func Credential(host, username, password string) ([]byte, error) {
 	if host == "" {
-		return errors.New("a registry host is required")
+		return nil, errors.New("a registry host is required")
 	}
 	if username == "" || password == "" {
-		return fmt.Errorf("no username and password for the registry %s", host)
+		return nil, fmt.Errorf("no username and password for the registry %s", host)
 	}
 
 	// All three, because which one a client reads is not ours to decide: oras takes the username
@@ -95,14 +105,32 @@ func MergeCredential(host, username, password string) error {
 		Auth:     base64.StdEncoding.EncodeToString([]byte(username + ":" + password)),
 	})
 	if err != nil {
-		return fmt.Errorf("unable to serialize the credentials for %s: %w", host, err)
+		return nil, fmt.Errorf("unable to serialize the credentials for %s: %w", host, err)
 	}
 
 	payload, err := json.Marshal(config{Auths: map[string]json.RawMessage{host: entry}})
 	if err != nil {
-		return fmt.Errorf("unable to serialize the credentials for %s: %w", host, err)
+		return nil, fmt.Errorf("unable to serialize the credentials for %s: %w", host, err)
 	}
-	return Merge(payload)
+	return payload, nil
+}
+
+// Validate reports whether a kubernetes.io/dockerconfigjson payload is one Merge would take, for
+// a caller that hands the payload on rather than merging it here.
+func Validate(payload []byte) error {
+	_, err := validate(payload)
+	return err
+}
+
+func validate(payload []byte) (*config, error) {
+	incoming, err := parse(payload)
+	if err != nil {
+		return nil, fmt.Errorf("unable to read the pull secret: %w", err)
+	}
+	if len(incoming.Auths) == 0 {
+		return nil, errors.New("the pull secret names no registries")
+	}
+	return incoming, nil
 }
 
 // Merge adds the registries from a kubernetes.io/dockerconfigjson payload to the config file,
@@ -116,12 +144,9 @@ func Merge(payload []byte) error {
 		return fmt.Errorf("%s is not set: Use has not been called", EnvVar)
 	}
 
-	incoming, err := parse(payload)
+	incoming, err := validate(payload)
 	if err != nil {
-		return fmt.Errorf("unable to read the pull secret: %w", err)
-	}
-	if len(incoming.Auths) == 0 {
-		return errors.New("the pull secret names no registries")
+		return err
 	}
 
 	mu.Lock()

@@ -20,6 +20,14 @@ rules:
       - update
       - patch
       - delete
+  # Not leader election, but namespaced for the same reason: the manager reads its own pod once,
+  # at startup, to learn the image a converge Job should run.
+  - apiGroups:
+      - ""
+    resources:
+      - pods
+    verbs:
+      - get
   - apiGroups:
       - ""
     resources:

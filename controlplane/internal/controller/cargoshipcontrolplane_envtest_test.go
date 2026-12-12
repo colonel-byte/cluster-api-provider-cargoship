@@ -421,6 +421,8 @@ func TestReconcileConvergesTheSurvivorsBeforeReleasingThePreTerminateHook(t *tes
 	// The window the hook holds open is for exactly this: the survivors are converged from a host
 	// list the departing machine is not in, so their /etc/hosts and firewall rules stop naming it
 	// before the instance is destroyed.
+	// The stub records a converge when its pod runs, which is not until the Job is played out.
+	f.waitForConverge(t)
 	hosts := f.converge.last(t)
 	if len(hosts) != 1 || hosts[0] != addressOf(t, surviving) {
 		t.Fatalf("the scale-down converge saw %v, want only the surviving host %s", hosts, addressOf(t, surviving))
@@ -487,6 +489,8 @@ func TestReconcileClaimsAndHoldsPreTerminateHookOnWorkerMachines(t *testing.T) {
 	}
 
 	f.reconcile(t)
+	// The stub records a converge when its pod runs, which is not until the Job is played out.
+	f.waitForConverge(t)
 	if !f.converge.options(t).AllowUnmanagedNodes {
 		t.Fatal("AllowUnmanagedNodes = false while a worker machine is deleting, want true")
 	}
