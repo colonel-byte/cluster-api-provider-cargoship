@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strings"
 	"sync"
 	"testing"
 
@@ -101,6 +102,19 @@ func (s *stubNodes) list(context.Context, *clusterv1.Cluster) ([]corev1.Node, er
 		})
 	}
 	return out, nil
+}
+
+// stubDigest is what stubResolve says every tag names.
+const stubDigest = "sha256:5ca1ab1e5ca1ab1e5ca1ab1e5ca1ab1e5ca1ab1e5ca1ab1e5ca1ab1e5ca1ab1e"
+
+// stubResolve stands in for the registry: a tag resolves to stubDigest, and a reference that
+// already names a digest is left alone, which is what converge.ResolveDigest does.
+func stubResolve(_ context.Context, source string, _ converge.ResolveOptions) (string, string, error) {
+	if digest, ok := digestOf(source); ok {
+		return source, digest, nil
+	}
+	repository := source[:strings.LastIndex(source, ":")]
+	return repository + "@" + stubDigest, stubDigest, nil
 }
 
 // stubConverge stands in for cargoship's apply. It records the host set each converge was asked
@@ -303,6 +317,7 @@ func newFixture(t *testing.T) *fixture {
 		ConvergeNamespace: envtest.Namespace(t, c),
 		Probe:             stubProbe{reachable: true},
 		Nodes:             f.nodes.list,
+		Resolve:           stubResolve,
 	}
 	return f
 }

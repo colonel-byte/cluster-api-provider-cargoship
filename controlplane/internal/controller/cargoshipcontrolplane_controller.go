@@ -64,6 +64,12 @@ const (
 	waitForOwner = 2 * time.Second
 )
 
+// DigestResolver pins a package reference to the digest it names now.
+//
+// It exists so a converge can be started without a registry to talk to. The one implementation
+// outside tests is converge.ResolveDigest, which SetupWithManager installs.
+type DigestResolver func(ctx context.Context, source string, opts converge.ResolveOptions) (pinned, digest string, err error)
+
 // ZarfStateFunc reads the registry half of a Zarf deployment's state, and the certificate
 // authority for that registry where the cluster holds one.
 //
@@ -87,6 +93,9 @@ type CargoshipControlPlaneReconciler struct {
 	// Nodes lists the workload cluster's Nodes, for the gate on releasing a pre-terminate hook.
 	// Replaced in tests.
 	Nodes NodeListFunc
+	// Resolve pins a package reference to the digest it names, when a converge is about to be
+	// started for a reference no digest is recorded for yet. Replaced in tests.
+	Resolve DigestResolver
 	// Records reads what a registry holds, for a spec.distro that names a package rather than
 	// referencing one. Replaced in tests.
 	Records RecordLister
@@ -396,25 +405,53 @@ func (r *CargoshipControlPlaneReconciler) reconcileNormal(
 		}
 	}
 
-	run, err := r.startConverge(ctx, cluster, cp, fingerprint, converge.Spec{
-		Fingerprint:  fingerprint,
-		Inventory:    inv,
-		DockerConfig: dockerConfig,
-		Options: converge.Options{
-			Source:                source,
-			Architecture:          cp.Spec.Distro.Arch,
-			CABundle:              caBundle,
-			SignatureKey:          signatureKey,
-			InsecureSkipTLSVerify: cp.Spec.Distro.InsecureSkipTLSVerify,
-			Concurrency:           int(cp.Spec.Apply.Concurrency),
-			WorkerConcurrent:      cp.Spec.Apply.WorkerConcurrent,
-			ModifyHosts:           cp.Spec.Apply.ModifyHosts,
-			ModifyFirewall:        cp.Spec.Apply.ModifyFirewall,
-			LabelNodes:            cp.Spec.Apply.LabelNodes,
-			AllowDowngrade:        cp.Spec.Apply.AllowDowngrade,
-			AllowUnmanagedNodes:   hasDeletingMachines(machines),
-			Timeout:               time.Duration(cp.Spec.Apply.TimeoutSeconds) * time.Second,
-		},
+	run, err := r.startConverge(ctx, cluster, cp, fingerprint, func(ctx context.Context) (converge.Spec, error) {
+		// The package is pinned to a digest, so the pod pulls that and not whatever the tag has
+		// moved to. A tag is resolved once: distroSource keeps status.distro.digest for as long
+		// as the reference is the one it was resolved from, so a later converge -- a machine
+		// added, say -- installs the same package rather than quietly upgrading the fleet to a
+		// republished one. Here rather than in step 5 because resolving asks the registry, and a
+		// converged fleet resyncing should not need its registry to be up. See
+		// docs/agent/choice-distro-pinning.md.
+		//
+		// The exception is a package an operator asked to follow when it is republished: there
+		// a converge exists to install the new contents, so each one resolves again.
+		pinned := converge.Pin(source, cp.Status.Distro.Digest)
+		if cp.Status.Distro.Digest == "" || adoptRepublished(cp) != "" {
+			var digest string
+			pinned, digest, err = r.Resolve(ctx, source, converge.ResolveOptions{
+				Architecture:          cp.Spec.Distro.Arch,
+				CABundle:              caBundle,
+				InsecureSkipTLSVerify: cp.Spec.Distro.InsecureSkipTLSVerify,
+				DockerConfig:          dockerConfig,
+			})
+			if err != nil {
+				setCondition(cp, controlplanev1.ConvergedCondition, metav1.ConditionFalse, "DistroUnresolved", err.Error())
+				return converge.Spec{}, fmt.Errorf("unable to resolve the distro package %s to a digest: %w", source, err)
+			}
+			cp.Status.Distro.Digest = digest
+		}
+
+		return converge.Spec{
+			Fingerprint:  fingerprint,
+			Inventory:    inv,
+			DockerConfig: dockerConfig,
+			Options: converge.Options{
+				Source:                pinned,
+				Architecture:          cp.Spec.Distro.Arch,
+				CABundle:              caBundle,
+				SignatureKey:          signatureKey,
+				InsecureSkipTLSVerify: cp.Spec.Distro.InsecureSkipTLSVerify,
+				Concurrency:           int(cp.Spec.Apply.Concurrency),
+				WorkerConcurrent:      cp.Spec.Apply.WorkerConcurrent,
+				ModifyHosts:           cp.Spec.Apply.ModifyHosts,
+				ModifyFirewall:        cp.Spec.Apply.ModifyFirewall,
+				LabelNodes:            cp.Spec.Apply.LabelNodes,
+				AllowDowngrade:        cp.Spec.Apply.AllowDowngrade,
+				AllowUnmanagedNodes:   hasDeletingMachines(machines),
+				Timeout:               time.Duration(cp.Spec.Apply.TimeoutSeconds) * time.Second,
+			},
+		}, nil
 	})
 	if err != nil {
 		return ctrl.Result{}, err
@@ -1047,6 +1084,9 @@ func (r *CargoshipControlPlaneReconciler) SetupWithManager(mgr ctrl.Manager) err
 	}
 	if r.Nodes == nil {
 		r.Nodes = r.workloadNodes
+	}
+	if r.Resolve == nil {
+		r.Resolve = converge.ResolveDigest
 	}
 	if r.Records == nil {
 		r.Records = distro.ListMirrored

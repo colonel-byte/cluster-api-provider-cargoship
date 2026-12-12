@@ -33,18 +33,16 @@ type RecordLister func(ctx context.Context, target string, opts distro.ListMirro
 
 // distroSource returns the package reference to converge to, and records it in status.
 //
-// A reference that names a digest is recorded as one. A reference that names a tag is used as
-// given, and this is the one real limitation of the current version: **a tag that is republished
-// underneath a running cluster is not picked up.** The desired-state fingerprint hashes the
-// reference, so a rebuilt package behind the same tag produces the same fingerprint and no
-// converge. Changing spec.distro.ociRef -- to a new tag, or to a digest -- is how a new package is
-// adopted.
+// A reference that names a digest is recorded as one. A reference that names a tag is returned
+// as given, and it is the tag that the desired-state fingerprint hashes: **a tag that is
+// republished underneath a running cluster does not start a converge.** A rebuilt package behind
+// the same tag produces the same fingerprint. Changing spec.distro.ociRef -- to a new tag, or to
+// a digest -- is how a new package is adopted.
 //
-// Resolving a tag to a digest here would fix that, and the primitive is nearly there: coci.Resolve
-// gives back a pinned reference, but it insists on a layer selector and a distro package carries
-// many layers, so it returns ErrLayerRequired. What is missing is a cargoship-side "resolve this
-// reference's root digest" with no selector. Until then, pinning in the reference is the
-// recommended practice and the only way to be certain what a fleet converged to. See
+// The tag is resolved to a digest later, the first time a converge is started for it, and
+// status.distro.digest is written then; see the Resolve call in reconcileNormal. Nothing here
+// asks the registry. That digest is kept, and every later converge pulls it, for as long as the
+// reference is the one it was resolved from; it is dropped when the reference changes. See
 // docs/agent/choice-distro-pinning.md.
 func distroSource(
 	ctx context.Context,
@@ -63,6 +61,7 @@ func distroSource(
 		return "", fmt.Errorf("spec.distro.ociRef is empty")
 	}
 
+	sameRef := cp.Status.Distro.Ref == ref
 	cp.Status.Distro.Ref = ref
 	// Cleared rather than left stale, for the same reason the digest below is: a resource moved
 	// from a discovered package to an explicit reference must not keep reporting what the
@@ -74,9 +73,9 @@ func distroSource(
 	cp.Status.Distro.AvailableVersions = nil
 	if digest, ok := digestOf(ref); ok {
 		cp.Status.Distro.Digest = digest
-	} else {
-		// Cleared rather than left stale: a reference that used to name a digest and now names a
-		// tag must not keep reporting the old digest as what is installed.
+	} else if !sameRef {
+		// Cleared rather than left stale: a reference that has changed must not keep reporting
+		// the digest the one before it resolved to as what is installed.
 		cp.Status.Distro.Digest = ""
 	}
 
@@ -127,6 +126,12 @@ func discoverDistro(
 	// --tag is still pullable from it.
 	ref := fmt.Sprintf("oci://%s/%s:%s", target, record.Name, record.Version)
 
+	if cp.Status.Distro.Ref != ref {
+		// A different package than the one the digest was resolved from. The record's own digest
+		// is no substitute: it is computed over the package's contents, and is not a reference
+		// anything can pull. See choice-distro-pinning.md.
+		cp.Status.Distro.Digest = ""
+	}
 	cp.Status.Distro.Ref = ref
 	cp.Status.Distro.RecordDigest = record.Digest
 	// Both read off the record rather than out of the package, which is the only reason they can
@@ -135,12 +140,6 @@ func discoverDistro(
 	cp.Status.Distro.Engine = record.Engine
 	cp.Status.Distro.Version = record.Version
 	cp.Status.Distro.AvailableVersions = availableVersions(records, src.Name)
-	// Empty, and deliberately: the record's digest is computed over the package's contents, while
-	// the reference above resolves to a multi-architecture index whose digest is a different
-	// number. Reporting one as the other would make status.distro.digest a lie about something an
-	// operator would reasonably paste into spec.distro.ociRef. See choice-distro-pinning.md.
-	cp.Status.Distro.Digest = ""
-
 	return ref, nil
 }
 
