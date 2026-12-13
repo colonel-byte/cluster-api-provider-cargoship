@@ -965,7 +965,7 @@ github.com/prometheus/common/model
 github.com/prometheus/procfs
 github.com/prometheus/procfs/internal/fs
 github.com/prometheus/procfs/internal/parsers
-# github.com/pterm/pterm v0.12.84
+# github.com/pterm/pterm v0.12.85
 ## explicit; go 1.26.0
 github.com/pterm/pterm
 github.com/pterm/pterm/internal
