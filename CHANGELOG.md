@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.13.2](https://github.com/colonel-byte/cluster-api-provider-cargoship/compare/v0.13.1...v0.13.2) (2026-12-14)
+
+
+### Miscellaneous
+
+* **deps:** update github.com/azure/go-ntlmssp digest to 61011d9 ([#277](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/277)) ([1bb9d7a](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/1bb9d7a236d922b82a7577430fcad4afab0c0dba))
+* **deps:** update github.com/sigstore/protobuf-specs digest to 7b8eb99 ([#278](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/278)) ([c1b79ba](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/c1b79ba438785dfc750f8df63b4673d868d269dd))
+* **deps:** update module github.com/buger/jsonparser to v1.7.0 ([#276](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/276)) ([586ffaa](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/586ffaa23e966c3ef387c4170969b86fa5845e24))
+* **deps:** update module github.com/huandu/xstrings to v1.6.10 ([#279](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/279)) ([438ec4a](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/438ec4a5b52ba9e6d0c5b2ab2171c1fe428c3bdb))
+* **deps:** update module github.com/klauspost/compress to v1.21.0 ([#281](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/281)) ([53aed75](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/53aed756f4a7c3af31be5b283868bbbc6b4375dd))
+* **deps:** update module github.com/klauspost/pgzip to v1.3.1 ([#280](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/280)) ([3e8366d](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/3e8366df8ee900f023bbdcf07acbdbee4ab9b772))
+* **deps:** update openapi ([#273](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/273)) ([7ac47f8](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/7ac47f8030b71ce5bad610cb50a5e192cb623dcf))
+* **deps:** update renovatebot/github-action action to v48.0.3 ([#274](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/274)) ([8bda593](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/8bda59367fef0eaa2bf2687473b7c22aa532c949))
+
 ## [0.13.1](https://github.com/colonel-byte/cluster-api-provider-cargoship/compare/v0.13.0...v0.13.1) (2026-12-14)
 
 
