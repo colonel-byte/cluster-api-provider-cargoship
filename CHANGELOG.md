@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.13.1](https://github.com/colonel-byte/cluster-api-provider-cargoship/compare/v0.13.0...v0.13.1) (2026-12-14)
+
+
+### Documentation
+
+* **agents:** add legal and comment rules, drop generated attribution ([#272](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/272)) ([4fe3127](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/4fe3127779ae6edc32010404ee27fbdbf47ac963))
+
+
+### Miscellaneous
+
+* **deps:** update github.com/sigstore/protobuf-specs digest to 4977ba3 ([#269](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/269)) ([70898c1](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/70898c1445cbf3846e70e9f0b075881b7390dd35))
+* **deps:** update module atomicgo.dev/keyboard to v0.2.11 ([#270](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/270)) ([c4138d5](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/c4138d54a9526564332e0f6716ac150a9da27d42))
+* **deps:** update module github.com/emicklei/go-restful/v3 to v3.14.0 ([#259](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/259)) ([980b4a4](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/980b4a4e436a284581f0402faf39e5c6e982b20d))
+* **deps:** update module github.com/go-openapi/jsonreference to v1.0.4 ([#263](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/263)) ([ccecc24](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/ccecc24d1f88f9d1ea8ca07efc466c03b6043e76))
+* **deps:** update module github.com/mattn/go-runewidth to v0.0.33 ([#262](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/262)) ([cfbd1c8](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/cfbd1c8495b049711c757fc366b57448801cf5ea))
+* **deps:** update module github.com/minio/minlz to v1.3.3 ([#256](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/256)) ([4a8882b](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/4a8882b7d96c998fa7d785b30448f2b57ab33d8a))
+* **deps:** update module github.com/onsi/ginkgo/v2 to v2.37.0 ([#264](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/264)) ([342c685](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/342c685850448eb51ed06652b5d4ead791e1fe48))
+* **deps:** update module github.com/pterm/pterm to v0.12.85 ([#271](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/271)) ([ea35312](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/ea353122c6b59487fd7badfeebd35f3316dfd8e9))
+* **deps:** update module github.com/sigstore/rekor-tiles/v2 to v2.4.10 ([#257](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/257)) ([ec51f87](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/ec51f87b1f928c02a91b2311c1a25c12d13daa80))
+* **deps:** update module google.golang.org/grpc to v1.86.0 ([#260](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/260)) ([20f55e2](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/20f55e247762503f79267a9ceccf870082b7a273))
+* **deps:** update openapi to v0.29.3 ([#258](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/258)) ([a82293b](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/a82293b47f1a6491f3e280c496f7e9d8de153c33))
+
 ## [0.13.0](https://github.com/colonel-byte/cluster-api-provider-cargoship/compare/v0.12.1...v0.13.0) (2026-12-11)
 
 
