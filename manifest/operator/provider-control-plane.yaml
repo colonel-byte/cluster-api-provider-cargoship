@@ -6,7 +6,7 @@ metadata:
   name: cargoship
   namespace: cacpc-system
 spec:
-  version: v0.13.0 # x-release-please-version
+  version: v0.13.1 # x-release-please-version
   fetchConfig:
     selector:
       matchLabels:
