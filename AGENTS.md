@@ -5,6 +5,10 @@
 - Only human beings are allowed to sign the Developer Certificate of Ownership (DCO / Signed-off-by).
 - Only human beings can ever be credited within commit messages.
 
+# Formatting
+
+- Code comments should be no longer than one line, unless they are required to cover complex unintuitive logic.
+
 # Working in this repository
 
 `cluster-api-provider-cargoship` is a Cluster API bootstrap and control-plane provider pair that stands up Kubernetes with [cargoship](https://github.com/colonel-byte/cargoship) instead of kubeadm. It consumes cargoship as a library - the phases a reconcile runs are the phases the CLI runs - which is the same arrangement [`colonel-byte/terraform-provider-cargoship`](https://github.com/colonel-byte/terraform-provider-cargoship) has. See [`README.md`](README.md) for the pitch and [`docs/agent/`](docs/agent/) for the decisions behind the odd-looking parts.
