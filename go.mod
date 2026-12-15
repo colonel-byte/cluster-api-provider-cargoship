@@ -3,7 +3,7 @@ module github.com/colonel-byte/cluster-api-provider-cargoship
 go 1.27.5
 
 require (
-	github.com/colonel-byte/cargoship v0.47.1
+	github.com/colonel-byte/cargoship v0.47.3
 	github.com/k0sproject/rig/v2 v2.4.1
 	github.com/magefile/mage v1.17.2
 	github.com/opencontainers/image-spec v1.1.1
@@ -127,7 +127,6 @@ require (
 	github.com/google/go-containerregistry v0.22.1 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/googleapis/enterprise-certificate-proxy v0.3.26 // indirect
-	github.com/googleapis/gax-go/v2 v2.27.1 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.34.0 // indirect
 	github.com/hashicorp/go-uuid v1.0.4 // indirect
 	github.com/hashicorp/golang-lru/v2 v2.0.7 // indirect
@@ -278,7 +277,7 @@ tool (
 	sigs.k8s.io/kustomize/kustomize/v5
 )
 
-// cargoship v0.47.1 requires this kube-openapi, which is built on structured-merge-diff/v7 while
+// cargoship v0.47.3 requires this kube-openapi, which is built on structured-merge-diff/v7 while
 // k8s.io/apimachinery v0.37 is still built on v6, and the module stops compiling with both in the
 // graph. Remove this once cargoship stops requiring a kube-openapi ahead of its k8s.io/* line, or
 // once k8s.io/* and cluster-api are on v7 themselves: delete it, run `go mod tidy`, and it is
