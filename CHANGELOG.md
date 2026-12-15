@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.13.3](https://github.com/colonel-byte/cluster-api-provider-cargoship/compare/v0.13.2...v0.13.3) (2026-12-15)
+
+
+### Miscellaneous
+
+* **deps:** update all-actions ([#283](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/283)) ([2cdb0c4](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/2cdb0c4c4678eb209b0acdc3b3de1a42e1f26d75))
+* **deps:** update cargoship to v0.47.3 ([#289](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/289)) ([6a589c8](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/6a589c8dfded723973cdd5fcb7455b41ffba2e22))
+* **deps:** update google to 5f09e1c ([#282](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/282)) ([62fc5ae](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/62fc5ae72664d0425ac77bf0fe511ae835bb01b8))
+* **deps:** update module github.com/huandu/xstrings to v1.6.11 ([#284](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/284)) ([866d3c9](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/866d3c96027f8ee02d7774155a8b92fc176dbb1c))
+* **deps:** update module github.com/zeebo/xxh3 to v1.2.1 ([#285](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/285)) ([8ab7997](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/8ab7997c56335962c08c54e7f4da96a0c9deb725))
+* **deps:** update openapi ([#286](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/286)) ([5460192](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/5460192873bbe9971ec3a5af9fe123fb6c757b0a))
+* **deps:** update sigstore ([#287](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/287)) ([d0c138d](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/d0c138d3d0920b6abdec7b7959f122f852d28605))
+
 ## [0.13.2](https://github.com/colonel-byte/cluster-api-provider-cargoship/compare/v0.13.1...v0.13.2) (2026-12-14)
 
 
