@@ -72,6 +72,9 @@ type Options struct {
 	CachePath string
 	// TempPath is where a distro package is extracted. Control-plane binary only.
 	TempPath string
+	// ConvergeImage is the image a converge Job runs. Empty means the manager's own.
+	// Control-plane binary only.
+	ConvergeImage string
 }
 
 // BindFlags registers the shared flags on fs.
@@ -100,6 +103,8 @@ func (o *Options) BindConvergeFlags(fs *flag.FlagSet) {
 		"directory for pulled OCI blobs; must be writable and should outlive the pod")
 	fs.StringVar(&o.TempPath, "temp-path", "/var/lib/cargoship/tmp",
 		"directory a distro package is extracted into; needs room for one whole package")
+	fs.StringVar(&o.ConvergeImage, "converge-image", "",
+		"image a converge job runs; empty runs the image this manager's own pod is running")
 }
 
 // Scheme returns the scheme both binaries use.

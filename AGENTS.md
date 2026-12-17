@@ -21,7 +21,7 @@ Every infrastructure provider takes its own unpredictable time to produce a mach
 
 So there are none. Cargoship's `apply` is a converge rather than an install - each phase decides per host whether it has anything to do - which means every reconcile can rebuild the host list from *whatever machines currently have an address*, converge those, and let the next reconcile pick up the ones that arrived late. Everything the controller waits for is a requeue: no address yet, SSH not answering, the API not answering. **Do not add a deadline, a retry budget, or a "give up after" anywhere in a reconcile.** A machine that takes eleven minutes to boot is not an error.
 
-The one exception is the cargoship apply itself, which is a single blocking call that cannot be suspended. `pkg/converge.Runner` exists so the reconcile starts it and observes it rather than calling it; read the type comment there before changing anything about it.
+The one exception is the cargoship apply itself, which is a single blocking call that cannot be suspended. So the reconcile never calls it: it stamps a Job whose pod runs this binary's `converge` subcommand, and observes the Job. That Job has no deadline and no retries of its own either. Read [`docs/agent/choice-converge-job.md`](docs/agent/choice-converge-job.md) and the comment at the top of `controlplane/internal/controller/convergejob.go` before changing anything about it.
 
 ## Layout
 
@@ -32,7 +32,7 @@ The one exception is the cargoship apply itself, which is a single blocking call
 | `bootstrap/cmd/manager/`    | The bootstrap provider's binary                                                                                                                    |
 | `bootstrap/config/`         | Kustomize overlays; `crd/bases` and `rbac/role.yaml` are generated                                                                                  |
 | `controlplane/`             | The same four, for `CargoshipControlPlane` in `controlplane.cluster.x-k8s.io`                                                                       |
-| `pkg/converge/`             | The only package that imports cargoship: Machines -> `cluster.Cluster` -> `action.Apply`, plus the desired-state fingerprint and the apply runner   |
+| `pkg/converge/`             | The only package that imports cargoship: Machines -> `cluster.Cluster` -> `action.Apply`, plus the desired-state fingerprint and the converge spec  |
 | `pkg/sshkey/`               | Reads the controller's SSH key out of a secret, and derives the public half from it                                                                 |
 | `pkg/manager/`              | The flags, scheme and manager setup both binaries share                                                                                             |
 | `containers/manager/`       | One Dockerfile for both managers, selected by `MANAGER`                                                                                             |
@@ -60,7 +60,7 @@ Each of these has a `docs/agent/` page. The short version, because each is a thi
 
 - **The control plane lists worker machines too**, and converges the whole fleet in one apply. Narrowing it to control-plane machines will appear to work, because a single-node cluster has no other hosts to be wrong about. Three cargoship phases write per-host state derived from the whole inventory, and cargoship takes a cluster lock on every host for the duration of an apply. See [`choice-one-converge.md`](docs/agent/choice-one-converge.md).
 - **`golangci-lint` is not a `go.mod` tool dependency.** Adding it drags `k8s.io/*` to a patch release wanting `structured-merge-diff/v7` while cluster-api pins `v6`, and the whole module stops compiling. The first symptom is golangci-lint reporting a `typecheck` error against a file that is fine. See [`choice-tool-dependencies.md`](docs/agent/choice-tool-dependencies.md).
-- **The SSH key never reaches a filesystem**, and nothing had to be added for that: rig's `protocol/ssh.Config.AuthMethods` is excluded from YAML and JSON, so it appears in no schema and no example. Do not materialize the key to a volume or add an ssh-agent sidecar. See [`choice-in-memory-ssh-key.md`](docs/agent/choice-in-memory-ssh-key.md).
+- **The converge runs in a Job, and its pod is handed files and may patch one secret.** The SSH key reaches that pod as a mounted secret and is attached to rig as `AuthMethods`, which is excluded from YAML and JSON - so it is never part of the cluster document, and `KeyPath` is never set. Do not move the apply back into the manager, give the pod a credential to read secrets with, or add an ssh-agent sidecar. See [`choice-converge-job.md`](docs/agent/choice-converge-job.md) and [`choice-in-memory-ssh-key.md`](docs/agent/choice-in-memory-ssh-key.md).
 
 ### `docs/agent/choice-*.md` are constraints, not history
 

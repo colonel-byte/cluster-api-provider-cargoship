@@ -1,22 +1,22 @@
 # Registry credentials are written to a file, and the SSH key is not
 
-[`choice-in-memory-ssh-key.md`](choice-in-memory-ssh-key.md) is emphatic that the SSH key never reaches a filesystem. The registry credentials in `spec.distro.pullSecretRef` do: the controller writes them into a Docker config file on its cache volume. The difference is not carelessness, and the file is not a fallback for something better.
+The registry credentials in `spec.distro.pullSecretRef` reach the pull as a Docker config file: a `config.json` in the spec secret a converge pod mounts, and - only when `spec.distro` names a package rather than referencing one - a file on the controller's own volume as well. The file is not a fallback for something better.
 
 ## There is no in-process credential hook to use
 
 Cargoship's `distro.Load` builds the oras modifier list itself, inside `pullOCI`, from the `RemoteOptions` it was given - `PlainHTTP` and `InsecureSkipTLSVerify`, and nothing else. `oci.WithCredentialFunc` exists upstream in zarf's OCI package and is exactly the right hook, but a caller cannot reach it through `LoadOptions`. What is left is the fallback oras takes when no credential function is set: the Docker credential store, read from `$DOCKER_CONFIG/config.json` each time a remote is built.
 
-So the choice was a file or a cargoship change, and the file is reversible in an afternoon once `LoadOptions` can carry a credential function. The SSH key had no such constraint - rig's `AuthMethods` takes the bytes - which is why the two are different.
+So the choice was a file or a cargoship change, and the file is reversible in an afternoon once `LoadOptions` can carry a credential function.
 
-## One file, merged, rather than one per resource
+## One file per converge, and one merged file left in the controller
 
-`$DOCKER_CONFIG` is a process-wide variable, and `converge.Runner` holds one in-flight converge *per resource*, so two clusters converge at once. A file per `CargoshipControlPlane` would mean rewriting the variable underneath a pull that is already reading it.
+A converge runs in its own pod - see [`choice-converge-job.md`](choice-converge-job.md) - so `$DOCKER_CONFIG` is that pod's alone, and the file in it holds one `CargoshipControlPlane`'s credentials. Two clusters naming the same registry with different credentials each pull with their own.
 
-`pkg/dockerconfig.Merge` writes one file instead, keyed by registry, under a mutex and through a rename. Two clusters pulling from two registries each find their own entry. Two naming the same registry with different credentials are the case this does not serve: the last converge to start wins, which is recorded as a `shortcut:` comment beside the merge rather than hidden.
+The controller still reads a registry itself in one case: resolving a `spec.distro` that names a package, which lists the registry's records before any Job exists. `$DOCKER_CONFIG` is process-wide there and reconciles overlap, so `pkg/dockerconfig.Merge` writes one file, keyed by registry, under a mutex and through a rename. For that listing alone, two clusters naming the same registry with different credentials are still not served: the last reconcile to stage wins, which is recorded as a `shortcut:` comment beside the merge rather than hidden.
 
 ## `fromZarfState` is a second source for the same file
 
-`spec.distro.fromZarfState` reads the credentials out of the Zarf deployment in the controller's own cluster instead of out of a secret an operator wrote, and it changes nothing about the above: `zarfstate.Load` hands back a username and a password, `dockerconfig.MergeCredential` assembles the one-registry payload, and the pull reads the same file it always did. The listing that resolves a package by name reads it too - `distro.ListMirroredOptions` falls back to the Docker credential store when handed no username - so neither half has to be threaded through a function signature.
+`spec.distro.fromZarfState` reads the credentials out of the Zarf deployment in the controller's own cluster instead of out of a secret an operator wrote, and it changes nothing about the above: `zarfstate.Load` hands back a username and a password, `dockerconfig.Credential` assembles the one-registry payload, and the pull reads the same file it always did. The listing that resolves a package by name reads it too - `distro.ListMirroredOptions` falls back to the Docker credential store when handed no username - so neither half has to be threaded through a function signature.
 
 What it saves is the two secrets, which were the air-gapped operator's only remaining manual step: `zarf tools get-creds`, a `kubectl create secret docker-registry` whose `--docker-server` had to match the registry string exactly, and the registry CA extracted out of `zarf-registry-server-tls` by hand. Both are already in the cluster, and `cargoship mirror --from-zarf-state` already read them - which is why [cargoship 0.42.1 exports `pkg/zarfstate`](https://github.com/colonel-byte/cargoship/pull/1118) rather than this repository decoding zarf's state JSON a second time.
 
@@ -40,4 +40,4 @@ The case this does not cover is a registry that genuinely requires one - Harbor 
 
 ## The blast radius is smaller than the SSH key's
 
-Worth saying plainly, because "a secret on a disk" is where review attention goes. The SSH key opens a root shell on every machine in the fleet; these credentials pull a public artifact from a registry, and Zarf's `zarf-pull` user cannot even push to it. The file is `0600` on a volume only the controller mounts, in a pod running as `65532` with no shell in the image.
+Worth saying plainly, because "a secret on a disk" is where review attention goes. The SSH key opens a root shell on every machine in the fleet; these credentials pull a public artifact from a registry, and Zarf's `zarf-pull` user cannot even push to it. The controller's copy is `0600` on a volume only it mounts, and a converge pod's is in a secret volume beside the SSH key, both in pods running as `65532` with no shell in the image.

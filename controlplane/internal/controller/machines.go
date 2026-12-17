@@ -356,7 +356,9 @@ func (r *CargoshipControlPlaneReconciler) reconcileDelete(
 
 	// Any converge still walking the fleet is pointless now, and would keep SSH sessions open
 	// against hosts being destroyed.
-	r.Runner.Cancel(client.ObjectKeyFromObject(cp).String())
+	if err := r.removeConverge(ctx, cp); err != nil {
+		return ctrl.Result{}, err
+	}
 
 	machines, err := r.clusterMachines(ctx, cluster)
 	if err != nil {

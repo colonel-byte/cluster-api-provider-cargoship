@@ -72,10 +72,10 @@ func TestReconcileRefusesAnUnapprovedVersionChange(t *testing.T) {
 	// Approved for the version actually being asked for, the converge runs.
 	f.approveVersionChange(t, "v1.35.4")
 	f.reconcile(t)
+	f.waitForConverge(t)
 	if f.converge.count() != 2 {
 		t.Fatalf("%d converges after approving the change, want 2", f.converge.count())
 	}
-	f.waitForConverge(t)
 	f.reconcile(t)
 	if got := f.condition(t, controlplanev1.ConvergedCondition); got.Status != metav1.ConditionTrue {
 		t.Errorf("Converged = %s/%s after the approved change, want True", got.Status, got.Reason)

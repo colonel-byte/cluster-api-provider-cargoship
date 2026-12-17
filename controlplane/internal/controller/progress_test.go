@@ -17,8 +17,6 @@ package controller
 import (
 	"testing"
 
-	"github.com/colonel-byte/cargoship/pkg/phase"
-
 	"github.com/colonel-byte/cluster-api-provider-cargoship/pkg/converge"
 )
 
@@ -41,11 +39,10 @@ func TestConvergingMessage(t *testing.T) {
 			name:  "a phase in flight is named with its position",
 			hosts: 3,
 			run: &converge.Run{
-				Progress: phase.Progress{
+				Progress: converge.Progress{
 					Phase: "Upload files to hosts",
 					Index: 4,
 					Total: 11,
-					State: phase.StateRunning,
 				},
 			},
 			want: "converging 3 hosts: phase 4 of 11, Upload files to hosts",
