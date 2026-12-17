@@ -8,7 +8,7 @@ require (
 	github.com/magefile/mage v1.17.2
 	github.com/opencontainers/image-spec v1.1.1
 	github.com/zarf-dev/zarf v1.1.1
-	golang.org/x/crypto v0.61.0
+	golang.org/x/crypto v0.62.0
 	k8s.io/api v0.37.4
 	k8s.io/apiextensions-apiserver v0.37.2
 	k8s.io/apimachinery v0.37.4
