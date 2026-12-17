@@ -103,14 +103,16 @@ func convergeResultName(cp *controlplanev1.CargoshipControlPlane) string {
 // cargoship's cluster lock. A finished one that is stale, or whose outcome has been absorbed, is
 // replaced at once.
 //
-// spec is written only when a Job is about to be stamped, so the secret a pod mounts is never
-// rewritten underneath the fingerprint its Job is annotated with.
+// spec is called only when a Job is about to be stamped, so the secret a pod mounts is never
+// rewritten underneath the fingerprint its Job is annotated with, and so whatever building it
+// costs -- resolving the package's digest is a registry round trip -- is paid once per converge
+// rather than once per pass.
 func (r *CargoshipControlPlaneReconciler) startConverge(
 	ctx context.Context,
 	cluster *clusterv1.Cluster,
 	cp *controlplanev1.CargoshipControlPlane,
 	fingerprint string,
-	spec converge.Spec,
+	spec func(context.Context) (converge.Spec, error),
 ) (*converge.Run, error) {
 	running := &converge.Run{State: converge.StateRunning}
 
@@ -269,13 +271,17 @@ func (r *CargoshipControlPlaneReconciler) stampConverge(
 	ctx context.Context,
 	cluster *clusterv1.Cluster,
 	cp *controlplanev1.CargoshipControlPlane,
-	spec converge.Spec,
+	build func(context.Context) (converge.Spec, error),
 ) error {
 	if r.ConvergeImage == "" {
 		return errors.New("no image to run the converge in: ConvergeImage is not set")
 	}
 	if r.ConvergeNamespace == "" {
 		return errors.New("no namespace to run the converge in: ConvergeNamespace is not set")
+	}
+	spec, err := build(ctx)
+	if err != nil {
+		return err
 	}
 	files, err := spec.Files()
 	if err != nil {

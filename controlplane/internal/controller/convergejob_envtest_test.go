@@ -17,18 +17,23 @@
 package controller
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 
+	"github.com/colonel-byte/cargoship/pkg/distro"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	controlplanev1 "github.com/colonel-byte/cluster-api-provider-cargoship/controlplane/api/v1alpha1"
+	"github.com/colonel-byte/cluster-api-provider-cargoship/pkg/converge"
 )
 
 func (f *fixture) job(t *testing.T) *batchv1.Job {
@@ -190,5 +195,130 @@ func TestReconcileReportsAPodThatDiedSilently(t *testing.T) {
 	f.reconcile(t)
 	if got := f.condition(t, controlplanev1.ConvergedCondition); got.Status != metav1.ConditionTrue {
 		t.Errorf("Converged = %s/%s after the retry, want True", got.Status, got.Reason)
+	}
+}
+
+// TestReconcilePinsThePackageWhenAConvergeStarts is the digest half of the Job's contract: the pod
+// is handed the digest the controller resolved rather than the tag, and status keeps saying which
+// package that was for as long as the reference is the one it came from.
+func TestReconcilePinsThePackageWhenAConvergeStarts(t *testing.T) {
+	f := newFixture(t)
+	// A tag, where every other test here names a digest: a tag is what there is to resolve.
+	f.setVersionAndPackage(t, f.cp.Spec.Version, "oci://registry.test/k3s:v1.34.1")
+	f.grow(t, 1)
+
+	var resolved int
+	f.r.Resolve = func(ctx context.Context, source string, opts converge.ResolveOptions) (string, string, error) {
+		resolved++
+		return stubResolve(ctx, source, opts)
+	}
+
+	f.reconcile(t)
+	f.waitForConverge(t)
+	f.reconcile(t)
+
+	if got := f.converge.options(t).Source; !strings.HasSuffix(got, "@"+stubDigest) {
+		t.Errorf("the converge was handed %q, want the reference pinned to %s", got, stubDigest)
+	}
+	if got := f.cp.Status.Distro.Digest; got != stubDigest {
+		t.Errorf("status.distro.digest = %q, want %s", got, stubDigest)
+	}
+
+	// A converged fleet resyncing does not ask the registry anything, and does not forget what
+	// it converged to.
+	f.reconcile(t)
+	if resolved != 1 {
+		t.Errorf("the reference was resolved %d times, want once: when the converge started", resolved)
+	}
+	if got := f.cp.Status.Distro.Digest; got != stubDigest {
+		t.Errorf("status.distro.digest = %q after a resync, want it kept", got)
+	}
+
+	// Nor does a later converge for the same reference: a tag that has moved since must not
+	// turn adding a machine into an upgrade of the fleet.
+	f.addWorker(t, "10.0.0.10")
+	f.reconcile(t)
+	f.waitForConverge(t)
+	f.reconcile(t)
+	if f.converge.count() != 2 || resolved != 1 {
+		t.Errorf("%d converges and %d resolutions, want a second converge and no second resolution",
+			f.converge.count(), resolved)
+	}
+	if got := f.converge.options(t).Source; !strings.HasSuffix(got, "@"+stubDigest) {
+		t.Errorf("the second converge was handed %q, want the digest the first resolved", got)
+	}
+}
+
+func TestReconcileStartsNoConvergeForAPackageItCannotResolve(t *testing.T) {
+	f := newFixture(t)
+	f.setVersionAndPackage(t, f.cp.Spec.Version, "oci://registry.test/k3s:v1.34.1")
+	f.grow(t, 1)
+	f.r.Resolve = func(context.Context, string, converge.ResolveOptions) (string, string, error) {
+		return "", "", errors.New("the registry is not answering")
+	}
+
+	_, err := f.r.Reconcile(t.Context(), ctrl.Request{
+		NamespacedName: types.NamespacedName{Namespace: f.ns, Name: f.cp.Name},
+	})
+	if err == nil {
+		t.Fatal("Reconcile() error = nil, want the resolution failure")
+	}
+	f.refresh(t)
+
+	if got := f.condition(t, controlplanev1.ConvergedCondition); got.Reason != "DistroUnresolved" {
+		t.Errorf("Converged reason = %q, want DistroUnresolved", got.Reason)
+	}
+	job := &batchv1.Job{}
+	if err := f.c.Get(t.Context(), types.NamespacedName{Namespace: f.r.ConvergeNamespace, Name: convergeName(f.cp)}, job); !apierrors.IsNotFound(err) {
+		t.Errorf("reading the converge job: %v, want none stamped for a package nothing resolved", err)
+	}
+}
+
+// TestReconcileResolvesAgainForAPackageItWasAskedToFollow is the one case a recorded digest is
+// not reused: the annotation says a republished version should be installed, and a converge that
+// pulled the digest from before it was republished would install nothing new and say it had.
+func TestReconcileResolvesAgainForAPackageItWasAskedToFollow(t *testing.T) {
+	f := newFixture(t)
+	f.refresh(t)
+	f.cp.Annotations = map[string]string{controlplanev1.AdoptRepublishedPackageAnnotation: "true"}
+	f.cp.Spec.Distro = controlplanev1.DistroSource{
+		Registry:       "registry.test",
+		Name:           "k3s",
+		PackageVersion: "1.36.1",
+	}
+	if err := f.c.Update(t.Context(), f.cp); err != nil {
+		t.Fatalf("naming the package by registry and name: %v", err)
+	}
+	f.grow(t, 1)
+
+	contents := "sha256:first"
+	f.r.Records = func(context.Context, string, distro.ListMirroredOptions) ([]distro.MirrorRecord, error) {
+		return []distro.MirrorRecord{{
+			Kind:    distro.RecordKindPackage,
+			Name:    "k3s",
+			Version: "1.36.1",
+			Digest:  contents,
+		}}, nil
+	}
+	var resolved int
+	f.r.Resolve = func(ctx context.Context, source string, opts converge.ResolveOptions) (string, string, error) {
+		resolved++
+		return stubResolve(ctx, source, opts)
+	}
+
+	f.reconcile(t)
+	f.waitForConverge(t)
+	f.reconcile(t)
+	if f.converge.count() != 1 || resolved != 1 {
+		t.Fatalf("%d converges and %d resolutions, want one of each", f.converge.count(), resolved)
+	}
+
+	contents = "sha256:republished"
+	f.reconcile(t)
+	f.waitForConverge(t)
+	f.reconcile(t)
+	if f.converge.count() != 2 || resolved != 2 {
+		t.Errorf("%d converges and %d resolutions after the version was republished, want a second of each",
+			f.converge.count(), resolved)
 	}
 }
