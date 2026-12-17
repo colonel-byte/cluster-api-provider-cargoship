@@ -50,9 +50,8 @@ type SSHParams struct {
 	Port int
 	// PrivateKey is the PEM-encoded private key, read from a secret.
 	//
-	// It is handed to rig as an in-memory auth method and never written to a file. rig's
-	// ssh.Config.KeyPath is a path, and materializing a key to satisfy it would put cluster-wide
-	// credentials on a container filesystem for no gain.
+	// It is handed to rig as an auth method rather than through ssh.Config.KeyPath, so it is
+	// never part of a host's serialized form. See docs/agent/choice-in-memory-ssh-key.md.
 	PrivateKey []byte
 	// AddressTypes is the order in which a machine's addresses are tried, most preferred first.
 	// Empty means InternalIP, then ExternalIP, then Hostname.
@@ -112,6 +111,10 @@ type Inventory struct {
 	// error: it is the normal state of a machine the infrastructure provider has not finished
 	// with, and the reason this controller needs no timers.
 	Skipped []string
+	// SSHKey is the PEM-encoded private key the hosts are reached with. It is kept beside the
+	// hosts because rig holds it only as an auth method, which cannot be serialized, and a
+	// converge that runs in another process has to be handed the key itself.
+	SSHKey []byte
 }
 
 // BuildInventory assembles a cargoship inventory from the machines that are reachable now.
@@ -146,7 +149,7 @@ func BuildInventory(in Input) (*Inventory, error) {
 	machines := append([]*clusterv1.Machine(nil), in.Machines...)
 	sort.Slice(machines, func(i, j int) bool { return machines[i].Name < machines[j].Name })
 
-	inv := &Inventory{}
+	inv := &Inventory{SSHKey: in.SSH.PrivateKey}
 	inv.Cluster.APIVersion = "colonel-byte.dev/v1alpha1"
 	inv.Cluster.Kind = "Cluster"
 	inv.Cluster.Metadata.Name = in.ClusterName
