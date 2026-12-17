@@ -92,12 +92,12 @@ require (
 	github.com/go-openapi/analysis v1.0.4 // indirect
 	github.com/go-openapi/core/json v0.0.5 // indirect
 	github.com/go-openapi/errors v0.22.9 // indirect
-	github.com/go-openapi/go-yaml v0.0.6 // indirect
+	github.com/go-openapi/go-yaml v0.0.7 // indirect
 	github.com/go-openapi/jsonpointer v1.0.4 // indirect
 	github.com/go-openapi/jsonreference v1.0.4 // indirect
 	github.com/go-openapi/loads v0.26.1 // indirect
-	github.com/go-openapi/runtime v0.34.0 // indirect
-	github.com/go-openapi/runtime/server-middleware v0.34.0 // indirect
+	github.com/go-openapi/runtime v0.34.1 // indirect
+	github.com/go-openapi/runtime/server-middleware v0.34.1 // indirect
 	github.com/go-openapi/spec v1.0.4 // indirect
 	github.com/go-openapi/strfmt v0.28.1 // indirect
 	github.com/go-openapi/swag v0.30.1 // indirect
@@ -112,7 +112,7 @@ require (
 	github.com/go-openapi/swag/stringutils v0.30.1 // indirect
 	github.com/go-openapi/swag/typeutils v0.30.1 // indirect
 	github.com/go-openapi/swag/yamlutils v0.30.1 // indirect
-	github.com/go-openapi/validate v1.0.5 // indirect
+	github.com/go-openapi/validate v1.0.6 // indirect
 	github.com/go-sprout/sprout v1.1.2 // indirect
 	github.com/go-viper/mapstructure/v2 v2.5.0 // indirect
 	github.com/gobuffalo/flect v1.0.3 // indirect
