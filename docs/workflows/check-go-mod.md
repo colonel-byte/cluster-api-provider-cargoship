@@ -10,6 +10,6 @@ Three checks, each on a different way the dependency tree can disagree with itse
 
 This matters more here than in most repositories: `vendor/` is committed and every job builds with `-mod=vendor`, so a stale tree means CI tests different code than `go.mod` declares - silently, and in the direction of passing.
 
-The `k8s.io/*` modules are held at the versions `sigs.k8s.io/cluster-api` was built against. Read [tool dependencies](../agent/choice-tool-dependencies.md) before raising a pin: a newer patch wants `structured-merge-diff/v7` while cluster-api pins v6, and the module stops compiling.
+The `k8s.io/*` modules are kept on one minor release, the one cargoship requires. Read [tool dependencies](../agent/choice-tool-dependencies.md) before raising one of them: a module left a minor behind the others puts `structured-merge-diff` v6 and v7 in the same graph, and the module stops compiling - under `-tags=envtest` only, so these checks and `go build ./...` stay green.
 
 Renovate re-vendors on every gomod update and trips the `vendor/` check every time; [fix-vendor-osv](fix-vendor-osv.md) pushes the regenerated overrides back onto its branch.

@@ -25,11 +25,10 @@ jobs:
         with:
           go-version-file: go.mod
 
-      # Pinned on purpose rather than left to float: the k8s.io modules are held at the versions
-      # sigs.k8s.io/cluster-api was built against, because a newer patch wants
-      # structured-merge-diff/v7 while cluster-api pins v6 and the module then stops compiling.
-      # If this fails after a dependency bump, read docs/agent/choice-tool-dependencies.md before
-      # raising a pin.
+      # The k8s.io modules are kept on one minor release, the one cargoship requires: one left a
+      # minor behind the others puts structured-merge-diff v6 and v7 in the same graph, and the
+      # module stops compiling under -tags=envtest. If this fails after a dependency bump, read
+      # docs/agent/choice-tool-dependencies.md before raising one of them.
       - name: Check go.mod and go.sum are tidy
         run: |
           go mod tidy

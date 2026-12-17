@@ -2,9 +2,10 @@
 name: Check the kustomize hold
 
 # go.mod holds sigs.k8s.io/kustomize/* below the latest patch release. 0.21.3 / 5.8.3 require
-# k8s.io/kube-openapi@20261001230523, which moved to structured-merge-diff v7, while the pinned
-# apimachinery still compiles against v6 -- taking the bump breaks every job on
+# k8s.io/kube-openapi@20261001230523, which moved to structured-merge-diff v7, while the
+# apimachinery then in go.mod compiled against v6 -- taking the bump broke every job on
 # `cannot use typeSchema.Types ... v7/schema.TypeDef as v6/schema.TypeDef`. See PR #32.
+# k8s.io/* has since moved to v0.38.0, which is built on v7, so the hold is expected to lift.
 #
 # Nothing in the tree records when that stops being true, and the hold is on tool-only
 # dependencies nobody imports, so it would sit there unnoticed. This job tries the bump every
@@ -67,7 +68,7 @@ jobs:
           if go build ./...; then
             echo "liftable=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::notice::the kustomize hold still stands; apimachinery is not on smd v7 yet"
+            echo "::notice::the kustomize hold still stands; the bump does not build"
           fi
 
       - name: Open or update issue
