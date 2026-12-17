@@ -13,7 +13,7 @@ Before this the apply ran in a goroutine inside the manager, held by a `converge
 
 ## The contract: files in, one secret out
 
-The controller does everything up to the fingerprint itself - inventory, `valuesFrom`, registry credentials, package resolution - and writes the result as `<name>-converge-spec`, a secret the pod mounts:
+The controller does everything up to the fingerprint itself - inventory, `valuesFrom`, registry credentials, package resolution - and writes the result as `<name>-<hash>-converge-spec`, a secret the pod mounts:
 
 | File             | What it is                                                                                          |
 | ---------------- | --------------------------------------------------------------------------------------------------- |
@@ -22,20 +22,29 @@ The controller does everything up to the fingerprint itself - inventory, `values
 | `ssh-privatekey` | The key the fleet is reached with. See [`choice-in-memory-ssh-key.md`](choice-in-memory-ssh-key.md) |
 | `config.json`    | The Docker configuration the package pull authenticates with, when there is one                     |
 
-The pod reports to `<name>-converge-result`: `report.json` while it runs and when it ends, and `kubeconfig` when it succeeded. Its service account's role grants `patch` on that one secret by name and nothing else, and the controller copies the kubeconfig to `<cluster>-kubeconfig` itself. A pod that could write the kubeconfig secret directly would need a wider grant for no gain; one that could patch its own `CargoshipControlPlane` status would be handing a write credential to whatever the apply runs.
+The pod reports to `<name>-<hash>-converge-result`: `report.json` while it runs and when it ends, and `kubeconfig` when it succeeded. Its service account's role grants `patch` on that one secret by name and nothing else, and the controller copies the kubeconfig to `<cluster>-kubeconfig` itself. A pod that could write the kubeconfig secret directly would need a wider grant for no gain; one that could patch its own `CargoshipControlPlane` status would be handing a write credential to whatever the apply runs.
 
 The zarf provider returns its result in the pod's termination message. That does not fit here: the message is capped at 4096 bytes, a kubeconfig is a credential, and the per-host summary grows with the fleet.
+
+## Everything is in the controller's namespace
+
+Two namespaces, both in the management cluster, and neither is anything on the workload cluster. The **control plane's namespace** is the one the `CargoshipControlPlane` object is in - the per-cluster namespace that also holds its `Cluster`, its `Machine`s and the `<cluster>-kubeconfig` secret. The **controller's namespace** is the one the control-plane manager's pod runs in, `cacpc-system` in the default install.
+
+The Job, its service account, role and binding, and both secrets live in the controller's namespace, not the control plane's. A pod mounts secrets from its own namespace only, so a Job beside the control plane would mean a copy of the SSH key there - and, for a key borrowed through `--secret-namespaces`, a copy readable by a tenant who had only been allowed to use it. The zarf provider does not have this problem, because the kubeconfig its Job mounts is already a secret in that namespace.
+
+What that costs is ownership. Nothing carries an owner reference; each object carries `controlplane.cluster.x-k8s.io/converge-owner: <namespace>/<name>`, which is what maps a Job's change to a reconcile, and `removeConverge` deletes all of it before the finalizer is released. Do not move the Job back beside the control plane to get garbage collection for free.
 
 ## The rules that did not change
 
 - **No timers.** The Job has no `activeDeadlineSeconds`, no `ttlSecondsAfterFinished`, and `backoffLimit: 0`. The reconcile owns retries, because it rebuilds the inventory before each one. A pod that is pending - unschedulable, pulling its image - is one more thing to wait for, not an error.
-- **One converge per fleet.** The Job has a fixed name, `<name>-converge`. A Job running for a fingerprint that is no longer the desired one is deleted in the foreground, and the next is not stamped until it has gone: cargoship takes a cluster lock on every host, so a second apply beside one still unwinding fails on the lock. See [`choice-one-converge.md`](choice-one-converge.md).
+- **One converge per fleet.** The Job has a fixed name, `<name>-<hash>-converge`, where the hash is of the control plane's namespace and name. A Job running for a fingerprint that is no longer the desired one is deleted in the foreground, and the next is not stamped until it has gone: cargoship takes a cluster lock on every host, so a second apply beside one still unwinding fails on the lock. See [`choice-one-converge.md`](choice-one-converge.md).
 - **`status.lastAppliedHash` is the record**, not the Job. A finished Job is annotated as absorbed and kept, so its logs can be read, until the next converge replaces it. Clearing the hash still forces a converge.
 
 ## What it costs
 
 - **The SSH key is in a second secret, and on a tmpfs.** This is the part of [`choice-in-memory-ssh-key.md`](choice-in-memory-ssh-key.md) that no longer holds, and that record says what replaced it.
-- **A secret referenced from another namespace is copied into the control plane's own.** A pod mounts secrets from its own namespace only, so a key or registry credential permitted by `--secret-namespaces` now exists in the namespace that borrowed it, readable by whoever can read secrets there. [`choice-cross-namespace-secrets.md`](choice-cross-namespace-secrets.md) already treats that flag as a grant; this is what it grants.
+- **Nothing the Job needs is owned by the control plane.** See the next section: an owner reference cannot cross namespaces, so the controller watches the Job by an annotation and deletes everything itself, under the control plane's finalizer.
+- **A tenant cannot read a converge's logs.** They are in the controller's namespace, with the key.
 - **Merged values and registry credentials are at rest in the spec secret**, where before they existed only in the manager's memory. They are in a secret, owned by the control plane and deleted with it, and nowhere else.
 - **Every converge pulls the package again.** The pod's cache is an `emptyDir`. The fingerprint gate bounds how often that happens; nothing persists the blobs between runs.
 - **Host keys are trusted on first use by every pod**, where the manager did so once per restart.

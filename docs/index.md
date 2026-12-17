@@ -49,7 +49,7 @@ kubectl create secret generic fleet-ssh \
   --from-file=ssh-privatekey=cluster-key
 ```
 
-The converge runs in a Job in the `CargoshipControlPlane`'s namespace, not in the controller: `kubectl logs job/<name>-converge` follows one, and it carries on across a controller restart. The key is mounted into that Job's pod from a secret the controller writes for it, and handed to the SSH client as an auth method. The bootstrap provider derives the public half from the same secret and authorizes it on every machine, so there is no second key to keep in step.
+The converge runs in a Job in the controller's own namespace - `cacpc-system`, where the control-plane manager's pod runs, not the per-cluster namespace the `CargoshipControlPlane` is in - and not in the controller: `kubectl -n cacpc-system logs -l cluster.x-k8s.io/cluster-name=<cluster> --tail=-1` reads one, and it carries on across a controller restart. The key is mounted into that Job's pod from a secret the controller writes for it there - never into the `CargoshipControlPlane`'s namespace - and handed to the SSH client as an auth method. The bootstrap provider derives the public half from the same secret and authorizes it on every machine, so there is no second key to keep in step.
 
 A control plane:
 

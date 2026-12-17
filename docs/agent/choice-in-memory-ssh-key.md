@@ -1,6 +1,6 @@
 # The SSH key is never written to a file, and nothing had to be added to make that true
 
-> **Superseded in part by [`choice-converge-job.md`](choice-converge-job.md).** The converge moved out of the controller and into a Job's pod, and a pod has to be handed the key. The controller now copies it into the `<name>-converge-spec` secret, and the pod mounts that secret - a tmpfs, mode `0440`, in a single-container pod that exists for one converge - and reads the key from it. So "never written to a file" and the first bullet under "Do not add an alternative" no longer hold.
+> **Superseded in part by [`choice-converge-job.md`](choice-converge-job.md).** The converge moved out of the controller and into a Job's pod, and a pod has to be handed the key. The controller now copies it into the `<name>-<hash>-converge-spec` secret in its own namespace, and the pod mounts that secret - a tmpfs, mode `0440`, in a single-container pod that exists for one converge - and reads the key from it. So "never written to a file" and the first bullet under "Do not add an alternative" no longer hold.
 >
 > What still holds is everything about rig below. The pod attaches the key as `AuthMethods` exactly as the controller used to, `KeyPath` is still never set, and the key still appears in no serialized form of a host - which is why it is its own file in that secret rather than part of `cluster.yaml`. The `ssh-agent` and cargoship-hook alternatives are still not improvements, the public half is still derived, and an encrypted key is still refused.
 >

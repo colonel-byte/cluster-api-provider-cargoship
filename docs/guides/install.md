@@ -108,7 +108,7 @@ The public half is **derived** from this secret by the bootstrap provider and au
 
 ## Storage for a converge
 
-The control-plane controller does not pull or extract a distro package itself. Each converge runs in a Job in the `CargoshipControlPlane`'s namespace, and that Job's pod mounts an `emptyDir` with a 20 GiB limit at `/var/lib/cargoship` for the package it pulls and extracts. Where the registry wants credentials or serves its own certificate, see [pulling the distro package from a Zarf registry](registry.md).
+The control-plane controller does not pull or extract a distro package itself. Each converge runs in a Job in the controller's own namespace, and that Job's pod mounts an `emptyDir` with a 20 GiB limit at `/var/lib/cargoship` for the package it pulls and extracts. Where the registry wants credentials or serves its own certificate, see [pulling the distro package from a Zarf registry](registry.md).
 
 One extracted package is as large as the package, and the limit is not configurable yet: a package that does not fit in 20 GiB fails its converge. The cache does not outlive the pod, so every converge pulls the package again.
 
@@ -125,10 +125,11 @@ kubectl -n cabpc-system logs deploy/cabpc-controller-manager
 
 A healthy control-plane controller logs the cache and temp paths it resolved at startup, and the image a converge Job will run. If it exited instead, one of those is the reason: it refuses to start rather than fall back to a default that would put the cache on the pod's writable layer, or stamp a Job with no image.
 
-A converge's own output is in its Job, in the namespace of the `CargoshipControlPlane`:
+A converge's own output is in its Job, which runs in the controller's namespace - `cacpc-system` here - and not in the namespace the `CargoshipControlPlane` and its `Cluster` are in, so that the SSH key its pod mounts stays out of a namespace a tenant can read. The Job's name carries a hash, so select it by the cluster it is for, where `<namespace>` is that cluster's namespace in the management cluster:
 
 ```sh
-kubectl -n <namespace> logs job/<name>-converge
+kubectl -n cacpc-system logs --tail=-1 \
+  -l cluster.x-k8s.io/cluster-name=<cluster>,controlplane.cluster.x-k8s.io/cluster-namespace=<namespace>
 ```
 
 The Job of the last converge is kept until the next one replaces it.

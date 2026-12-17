@@ -78,6 +78,10 @@ type CargoshipControlPlaneReconciler struct {
 	// ConvergeImage is the image a converge Job runs: this binary's own, whose converge
 	// subcommand is the other half of convergejob.go.
 	ConvergeImage string
+	// ConvergeNamespace is the namespace every converge Job, and the secrets its pod mounts,
+	// live in: the manager's own, so an SSH key or registry credential never lands in a
+	// namespace a tenant can read. See docs/agent/choice-converge-job.md.
+	ConvergeNamespace string
 	// Probe reports whether a host is accepting SSH. Replaced in tests.
 	Probe Prober
 	// Nodes lists the workload cluster's Nodes, for the gate on releasing a pre-terminate hook.
@@ -108,8 +112,8 @@ type CargoshipControlPlaneReconciler struct {
 // The converge Job, and the service account its pod reports back through. The role grants that
 // account one verb on one secret, which this manager may hand out because it holds it itself.
 // +kubebuilder:rbac:groups=batch,resources=jobs,verbs=get;list;watch;create;patch;delete
-// +kubebuilder:rbac:groups="",resources=serviceaccounts,verbs=create
-// +kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=roles;rolebindings,verbs=create
+// +kubebuilder:rbac:groups="",resources=serviceaccounts,verbs=create;delete
+// +kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=roles;rolebindings,verbs=create;delete
 // +kubebuilder:rbac:groups="",resources=events,verbs=create;patch
 // +kubebuilder:rbac:groups=apiextensions.k8s.io,resources=customresourcedefinitions,verbs=get;list;watch
 // Every infrastructure provider's machine kind, because the infrastructure machine each Machine
@@ -1059,7 +1063,8 @@ func (r *CargoshipControlPlaneReconciler) SetupWithManager(mgr ctrl.Manager) err
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&controlplanev1.CargoshipControlPlane{}).
 		Owns(&clusterv1.Machine{}).
-		Owns(&batchv1.Job{}).
+		// Not Owns: the Job is in the manager's namespace, where an owner reference cannot reach.
+		Watches(&batchv1.Job{}, handler.EnqueueRequestsFromMapFunc(controlPlaneForConverge)).
 		// Worker machines are not owned by this control plane but are part of its converge, so
 		// nothing else would wake it when one appears, gets an address, or is deleted. This watch
 		// is what makes a MachineDeployment scale-up join the fleet without waiting for the drift

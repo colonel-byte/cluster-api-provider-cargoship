@@ -66,8 +66,14 @@ func main() {
 	reconciler := &controller.CargoshipControlPlaneReconciler{
 		Client:        mgr.GetClient(),
 		ConvergeImage: opts.ConvergeImage,
+		// The manager's own namespace, from the downward API.
+		ConvergeNamespace: os.Getenv("POD_NAMESPACE"),
 		// Empty unless --secret-namespaces was given, which is same-namespace only.
 		SecretNamespaces: opts.SecretNamespaces,
+	}
+	if reconciler.ConvergeNamespace == "" {
+		ctrl.Log.Error(nil, "POD_NAMESPACE is not set, so there is no namespace to run converge jobs in")
+		os.Exit(1)
 	}
 	if reconciler.ConvergeImage == "" {
 		// The uncached reader: the manager's cache has not started, and a watch on every pod in
