@@ -46,31 +46,18 @@ The deployment's `imagePullPolicy` is `IfNotPresent`, so the imported image is u
 
 ## Installing a build of your branch
 
-The released Zarf package carries released images, so a branch needs its own. Build the images, then point a throwaway edit of `zarf.yaml` at the local daemon:
+The released Zarf package carries released images, so a branch needs its own. `make zarf-package-dev` builds both controller images from the tree, and then a package that carries them:
 
 ```sh
-make docker-build TAG=0.3.0-dev
+make zarf-package-dev
+zarf package deploy out/zarf-package-cluster-api-provider-cargoship-amd64-<version>-dev.tar.zst --confirm
 ```
 
-```yaml
-# zarf.yaml, uncommitted: the version and both image tags, plus one line per image
-metadata:
-  version: 0.3.0-dev
-components:
-  - name: bootstrap-provider
-    images:
-      - name: ghcr.io/colonel-byte/cluster-api-cargoship-bootstrap-controller:0.3.0-dev
-        source: daemon
-```
+The version is the one `zarf.yaml` pins with `-dev` appended, or `DEV_VERSION` if that is set. Nothing is pushed and no registry is involved: the package is created from a copy of `zarf.yaml` under `out/zarf-dev/`, in which both controller images carry the dev tag and `source: daemon`. That key is the part worth knowing - without it `zarf package create` resolves every image against a registry and fails with `not found` before any fallback. With it the images come out of the local Docker daemon, so the build needs `docker`.
 
-`source: daemon` is the part worth knowing: without it `zarf package create` resolves every image against a registry and fails with `not found` before any fallback. With it the images come out of the local Docker daemon.
+Two limits. The images are `linux/amd64`, which is all `make docker-build` builds. And the `rancher-turtle-artifacts` component still carries the published `ghcr.io/colonel-byte/turtle/cargoship` artifact, which is the one thing in the package that is not built from the tree.
 
-```sh
-make zarf-package
-zarf package deploy out/zarf-package-cluster-api-provider-cargoship-amd64-0.3.0-dev.tar.zst --confirm
-```
-
-Restore `zarf.yaml` and both `config/manager/kustomization.yaml` files afterwards - `make release-manifests` rewrites the latter through `kustomize edit set image`.
+Restore both `config/manager/kustomization.yaml` files afterwards - `make release-manifests` rewrites them through `kustomize edit set image`.
 
 To check the air-gapped path actually happened, read the image off the running pod rather than the deployment: Zarf's webhook rewrote it, so a pod serving from `127.0.0.1:5000/...` is the proof.
 
