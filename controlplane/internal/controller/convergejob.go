@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -30,8 +31,8 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
+	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
 	controlplanev1 "github.com/colonel-byte/cluster-api-provider-cargoship/controlplane/api/v1alpha1"
 	"github.com/colonel-byte/cluster-api-provider-cargoship/pkg/converge"
@@ -54,6 +55,14 @@ const (
 	// is kept, so its logs can still be read, until the next converge replaces it.
 	absorbedAnnotation = "controlplane.cluster.x-k8s.io/converge-absorbed"
 
+	// ownerAnnotation names the control plane a converge object belongs to, as namespace/name.
+	// It stands in for an owner reference, which cannot cross namespaces: the Job runs in the
+	// manager's namespace, not the control plane's.
+	ownerAnnotation = "controlplane.cluster.x-k8s.io/converge-owner"
+	// clusterNamespaceLabel tells two clusters of one name apart in the manager's namespace,
+	// beside the cluster-name label: it is what `kubectl logs -l` selects a converge by.
+	clusterNamespaceLabel = "controlplane.cluster.x-k8s.io/cluster-namespace"
+
 	convergeContainer = "converge"
 	specMountPath     = "/etc/cargoship/spec"
 	workMountPath     = "/var/lib/cargoship"
@@ -62,17 +71,18 @@ const (
 	nonRoot = 65532
 )
 
-// convergeName names the Job, and the service account, role and binding its pod runs under. It
-// fits the 63 characters a Job's name is allowed: kept verbatim when it fits, else the control
-// plane's name is cut and a short hash of the whole keeps truncated siblings distinct.
+// convergeName names the Job, and the service account, role and binding its pod runs under.
+// Every control plane's converge shares the manager's namespace, so the name carries a short hash
+// of the control plane's namespace and name; the name itself is cut to fit the 63 characters a
+// Job's name is allowed.
 func convergeName(cp *controlplanev1.CargoshipControlPlane) string {
 	const suffix = "-converge"
-	name := cp.Name + suffix
-	if len(name) <= 63 {
-		return name
+	sum := sha256.Sum256([]byte(cp.Namespace + "/" + cp.Name))
+	name := cp.Name
+	if limit := 63 - len(suffix) - 9; len(name) > limit {
+		name = name[:limit]
 	}
-	sum := sha256.Sum256([]byte(name))
-	return cp.Name[:63-len(suffix)-9] + "-" + hex.EncodeToString(sum[:])[:8] + suffix
+	return name + "-" + hex.EncodeToString(sum[:])[:8] + suffix
 }
 
 func convergeSpecName(cp *controlplanev1.CargoshipControlPlane) string {
@@ -105,7 +115,7 @@ func (r *CargoshipControlPlaneReconciler) startConverge(
 	running := &converge.Run{State: converge.StateRunning}
 
 	job := &batchv1.Job{}
-	switch err := r.Get(ctx, client.ObjectKey{Namespace: cp.Namespace, Name: convergeName(cp)}, job); {
+	switch err := r.Get(ctx, client.ObjectKey{Namespace: r.ConvergeNamespace, Name: convergeName(cp)}, job); {
 	case apierrors.IsNotFound(err):
 		return running, r.stampConverge(ctx, cluster, cp, spec)
 	case err != nil:
@@ -157,10 +167,35 @@ func (r *CargoshipControlPlaneReconciler) startConverge(
 // forgetConverge marks a finished converge as dealt with, so the next startConverge runs again
 // rather than reporting the same outcome.
 func (r *CargoshipControlPlaneReconciler) forgetConverge(ctx context.Context, cp *controlplanev1.CargoshipControlPlane) error {
-	job := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Namespace: cp.Namespace, Name: convergeName(cp)}}
+	job := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Namespace: r.ConvergeNamespace, Name: convergeName(cp)}}
 	patch := client.RawPatch(client.Merge.Type(),
 		[]byte(`{"metadata":{"annotations":{"`+absorbedAnnotation+`":"true"}}}`))
 	return client.IgnoreNotFound(r.Patch(ctx, job, patch))
+}
+
+// removeConverge cancels the converge for a control plane and deletes everything stamped for it.
+// Nothing here carries an owner reference -- it is all in the manager's namespace -- so this is
+// the only thing that cleans it up, and the finalizer holds the control plane until it has run.
+func (r *CargoshipControlPlaneReconciler) removeConverge(ctx context.Context, cp *controlplanev1.CargoshipControlPlane) error {
+	if err := r.cancelConverge(ctx, cp); err != nil {
+		return err
+	}
+	meta := func(name string) metav1.ObjectMeta {
+		return metav1.ObjectMeta{Namespace: r.ConvergeNamespace, Name: name}
+	}
+	name := convergeName(cp)
+	for _, obj := range []client.Object{
+		&rbacv1.RoleBinding{ObjectMeta: meta(name)},
+		&rbacv1.Role{ObjectMeta: meta(name)},
+		&corev1.ServiceAccount{ObjectMeta: meta(name)},
+		&corev1.Secret{ObjectMeta: meta(convergeSpecName(cp))},
+		&corev1.Secret{ObjectMeta: meta(convergeResultName(cp))},
+	} {
+		if err := client.IgnoreNotFound(r.Delete(ctx, obj)); err != nil {
+			return fmt.Errorf("unable to delete the converge %T %s: %w", obj, obj.GetName(), err)
+		}
+	}
+	return nil
 }
 
 // cancelConverge stops the converge for a control plane, if there is one.
@@ -168,7 +203,7 @@ func (r *CargoshipControlPlaneReconciler) forgetConverge(ctx context.Context, cp
 // It does not wait. A cancelled apply unwinds through whichever phase it was in, and the caller
 // is a reconcile that should not be holding anything open.
 func (r *CargoshipControlPlaneReconciler) cancelConverge(ctx context.Context, cp *controlplanev1.CargoshipControlPlane) error {
-	job := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Namespace: cp.Namespace, Name: convergeName(cp)}}
+	job := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Namespace: r.ConvergeNamespace, Name: convergeName(cp)}}
 	return client.IgnoreNotFound(r.Delete(ctx, job, client.PropagationPolicy(metav1.DeletePropagationBackground)))
 }
 
@@ -208,7 +243,7 @@ func (r *CargoshipControlPlaneReconciler) convergeReport(
 	fingerprint string,
 ) (converge.Report, []byte, error) {
 	secret := &corev1.Secret{}
-	key := client.ObjectKey{Namespace: cp.Namespace, Name: convergeResultName(cp)}
+	key := client.ObjectKey{Namespace: r.ConvergeNamespace, Name: convergeResultName(cp)}
 	if err := r.Get(ctx, key, secret); err != nil {
 		return converge.Report{}, nil, client.IgnoreNotFound(err)
 	}
@@ -239,6 +274,9 @@ func (r *CargoshipControlPlaneReconciler) stampConverge(
 	if r.ConvergeImage == "" {
 		return errors.New("no image to run the converge in: ConvergeImage is not set")
 	}
+	if r.ConvergeNamespace == "" {
+		return errors.New("no namespace to run the converge in: ConvergeNamespace is not set")
+	}
 	files, err := spec.Files()
 	if err != nil {
 		return err
@@ -248,8 +286,13 @@ func (r *CargoshipControlPlaneReconciler) stampConverge(
 	meta := func(name string) metav1.ObjectMeta {
 		return metav1.ObjectMeta{
 			Name:      name,
-			Namespace: cp.Namespace,
-			Labels:    map[string]string{clusterv1.ClusterNameLabel: cluster.Name},
+			Namespace: r.ConvergeNamespace,
+			Labels: map[string]string{
+				clusterv1.ClusterNameLabel: cluster.Name,
+				clusterNamespaceLabel:      cp.Namespace,
+			},
+			// Read by controlPlaneForConverge, which is how a Job's change reaches a reconcile.
+			Annotations: map[string]string{ownerAnnotation: cp.Namespace + "/" + cp.Name},
 		}
 	}
 
@@ -267,12 +310,9 @@ func (r *CargoshipControlPlaneReconciler) stampConverge(
 	binding := &rbacv1.RoleBinding{
 		ObjectMeta: meta(name),
 		RoleRef:    rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "Role", Name: name},
-		Subjects:   []rbacv1.Subject{{Kind: rbacv1.ServiceAccountKind, Name: name, Namespace: cp.Namespace}},
+		Subjects:   []rbacv1.Subject{{Kind: rbacv1.ServiceAccountKind, Name: name, Namespace: r.ConvergeNamespace}},
 	}
 	for _, obj := range []client.Object{&corev1.ServiceAccount{ObjectMeta: meta(name)}, role, binding} {
-		if err := controllerutil.SetControllerReference(cp, obj, r.Scheme()); err != nil {
-			return err
-		}
 		if err := r.Create(ctx, obj); err != nil && !apierrors.IsAlreadyExists(err) {
 			return fmt.Errorf("unable to create the converge %T: %w", obj, err)
 		}
@@ -282,9 +322,6 @@ func (r *CargoshipControlPlaneReconciler) stampConverge(
 		{ObjectMeta: meta(convergeSpecName(cp)), Data: files},
 		{ObjectMeta: meta(convergeResultName(cp))},
 	} {
-		if err := controllerutil.SetControllerReference(cp, secret, r.Scheme()); err != nil {
-			return err
-		}
 		if err := r.Create(ctx, secret); err != nil {
 			if !apierrors.IsAlreadyExists(err) {
 				return fmt.Errorf("unable to create the secret %s: %w", secret.Name, err)
@@ -296,9 +333,6 @@ func (r *CargoshipControlPlaneReconciler) stampConverge(
 	}
 
 	job := r.convergeJob(cp, meta(name), spec.Fingerprint)
-	if err := controllerutil.SetControllerReference(cp, job, r.Scheme()); err != nil {
-		return err
-	}
 	// Already there means a cache that has not caught up with the pass that created it.
 	if err := r.Create(ctx, job); err != nil && !apierrors.IsAlreadyExists(err) {
 		return fmt.Errorf("unable to create the converge job: %w", err)
@@ -311,7 +345,7 @@ func (r *CargoshipControlPlaneReconciler) convergeJob(
 	meta metav1.ObjectMeta,
 	fingerprint string,
 ) *batchv1.Job {
-	meta.Annotations = map[string]string{fingerprintAnnotation: fingerprint}
+	meta.Annotations[fingerprintAnnotation] = fingerprint
 
 	return &batchv1.Job{
 		ObjectMeta: meta,
@@ -335,7 +369,7 @@ func (r *CargoshipControlPlaneReconciler) convergeJob(
 						Args: []string{
 							"converge",
 							"--spec=" + specMountPath,
-							"--namespace=" + cp.Namespace,
+							"--namespace=" + r.ConvergeNamespace,
 							"--result-secret=" + convergeResultName(cp),
 							"--cache-path=" + workMountPath + "/cache",
 							"--temp-path=" + workMountPath + "/tmp",
@@ -375,4 +409,13 @@ func (r *CargoshipControlPlaneReconciler) convergeJob(
 			},
 		},
 	}
+}
+
+// controlPlaneForConverge maps a converge Job to the control plane it was stamped for.
+func controlPlaneForConverge(_ context.Context, obj client.Object) []ctrl.Request {
+	namespace, name, ok := strings.Cut(obj.GetAnnotations()[ownerAnnotation], "/")
+	if !ok {
+		return nil
+	}
+	return []ctrl.Request{{NamespacedName: client.ObjectKey{Namespace: namespace, Name: name}}}
 }

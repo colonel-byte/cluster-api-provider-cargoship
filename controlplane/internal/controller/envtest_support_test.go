@@ -299,8 +299,10 @@ func newFixture(t *testing.T) *fixture {
 	f.r = &CargoshipControlPlaneReconciler{
 		Client:        c,
 		ConvergeImage: "controller:test",
-		Probe:         stubProbe{reachable: true},
-		Nodes:         f.nodes.list,
+		// Its own namespace, as the manager's is: nothing a converge needs may land in f.ns.
+		ConvergeNamespace: envtest.Namespace(t, c),
+		Probe:             stubProbe{reachable: true},
+		Nodes:             f.nodes.list,
 	}
 	return f
 }
@@ -338,7 +340,7 @@ func (f *fixture) waitForConverge(t *testing.T) {
 	ctx := t.Context()
 
 	job := &batchv1.Job{}
-	if err := f.c.Get(ctx, types.NamespacedName{Namespace: f.ns, Name: convergeName(f.cp)}, job); err != nil {
+	if err := f.c.Get(ctx, types.NamespacedName{Namespace: f.r.ConvergeNamespace, Name: convergeName(f.cp)}, job); err != nil {
 		if apierrors.IsNotFound(err) {
 			return
 		}
@@ -356,7 +358,7 @@ func (f *fixture) waitForConverge(t *testing.T) {
 	}
 
 	specSecret := &corev1.Secret{}
-	if err := f.c.Get(ctx, types.NamespacedName{Namespace: f.ns, Name: convergeSpecName(f.cp)}, specSecret); err != nil {
+	if err := f.c.Get(ctx, types.NamespacedName{Namespace: f.r.ConvergeNamespace, Name: convergeSpecName(f.cp)}, specSecret); err != nil {
 		t.Fatalf("reading the converge spec: %v", err)
 	}
 	spec, err := converge.LoadSpec(ctx, specSecret.Data)
@@ -373,7 +375,7 @@ func (f *fixture) waitForConverge(t *testing.T) {
 	if err != nil {
 		t.Fatalf("serializing the report: %v", err)
 	}
-	result := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: f.ns, Name: convergeResultName(f.cp)}}
+	result := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: f.r.ConvergeNamespace, Name: convergeResultName(f.cp)}}
 	base := result.DeepCopy()
 	result.Data = data
 	if err := f.c.Patch(ctx, result, client.MergeFrom(base)); err != nil {

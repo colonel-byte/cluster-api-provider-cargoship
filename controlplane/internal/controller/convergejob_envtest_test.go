@@ -23,8 +23,10 @@ import (
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	controlplanev1 "github.com/colonel-byte/cluster-api-provider-cargoship/controlplane/api/v1alpha1"
 )
@@ -33,7 +35,7 @@ func (f *fixture) job(t *testing.T) *batchv1.Job {
 	t.Helper()
 
 	job := &batchv1.Job{}
-	if err := f.c.Get(t.Context(), types.NamespacedName{Namespace: f.ns, Name: convergeName(f.cp)}, job); err != nil {
+	if err := f.c.Get(t.Context(), types.NamespacedName{Namespace: f.r.ConvergeNamespace, Name: convergeName(f.cp)}, job); err != nil {
 		t.Fatalf("reading the converge job: %v", err)
 	}
 	return job
@@ -60,7 +62,7 @@ func TestConvergeJobHoldsNoTimer(t *testing.T) {
 	}
 
 	role := &rbacv1.Role{}
-	if err := f.c.Get(t.Context(), types.NamespacedName{Namespace: f.ns, Name: convergeName(f.cp)}, role); err != nil {
+	if err := f.c.Get(t.Context(), types.NamespacedName{Namespace: f.r.ConvergeNamespace, Name: convergeName(f.cp)}, role); err != nil {
 		t.Fatalf("reading the converge role: %v", err)
 	}
 	want := []rbacv1.PolicyRule{{
@@ -72,6 +74,41 @@ func TestConvergeJobHoldsNoTimer(t *testing.T) {
 	if len(role.Rules) != 1 || strings.Join(role.Rules[0].Verbs, ",") != "patch" ||
 		strings.Join(role.Rules[0].ResourceNames, ",") != want[0].ResourceNames[0] {
 		t.Errorf("the pod's role is %+v, want %+v", role.Rules, want)
+	}
+}
+
+// TestConvergeStaysOutOfTheControlPlaneNamespace pins where the SSH key goes: into the manager's
+// namespace and nowhere a tenant can read. Nothing there has an owner reference, so it also pins
+// that deleting the control plane removes it.
+func TestConvergeStaysOutOfTheControlPlaneNamespace(t *testing.T) {
+	f := newFixture(t)
+	f.grow(t, 1)
+	f.reconcile(t)
+
+	secrets := &corev1.SecretList{}
+	if err := f.c.List(t.Context(), secrets, client.InNamespace(f.ns)); err != nil {
+		t.Fatalf("listing the control plane's secrets: %v", err)
+	}
+	for _, s := range secrets.Items {
+		if strings.Contains(s.Name, "converge") {
+			t.Errorf("the secret %s is in the control plane's namespace, want it in the manager's", s.Name)
+		}
+	}
+
+	got := controlPlaneForConverge(t.Context(), f.job(t))
+	if len(got) != 1 || got[0].NamespacedName != client.ObjectKeyFromObject(f.cp) {
+		t.Errorf("the job maps to %v, want its control plane %s", got, client.ObjectKeyFromObject(f.cp))
+	}
+
+	if err := f.c.Delete(t.Context(), f.cp); err != nil {
+		t.Fatalf("deleting the control plane: %v", err)
+	}
+	f.reconcile(t)
+
+	spec := &corev1.Secret{}
+	key := types.NamespacedName{Namespace: f.r.ConvergeNamespace, Name: convergeSpecName(f.cp)}
+	if err := f.c.Get(t.Context(), key, spec); !apierrors.IsNotFound(err) {
+		t.Errorf("reading the spec secret after the delete: %v, want it gone with the control plane", err)
 	}
 }
 
