@@ -57,7 +57,7 @@ The version is the one `zarf.yaml` pins with `-dev` appended, or `DEV_VERSION` i
 
 Two limits. The images are `linux/amd64`, which is all `make docker-build` builds. And the `rancher-turtle-artifacts` component still carries the published `ghcr.io/colonel-byte/turtle/cargoship` artifact, which is the one thing in the package that is not built from the tree.
 
-Restore both `config/manager/kustomization.yaml` files afterwards - `make release-manifests` rewrites them through `kustomize edit set image`.
+The target runs `git restore` on both `config/manager/kustomization.yaml` files, because `make release-manifests` rewrites the image tag in them through `kustomize edit set image`. That also discards any uncommitted edit of your own in those two files, so commit or stash one first.
 
 To check the air-gapped path actually happened, read the image off the running pod rather than the deployment: Zarf's webhook rewrote it, so a pod serving from `127.0.0.1:5000/...` is the proof.
 

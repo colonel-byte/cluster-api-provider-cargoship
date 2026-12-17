@@ -253,6 +253,9 @@ ZARF_DEV_DIR := $(RELEASE_DIR)/zarf-dev
 .PHONY: zarf-package-dev
 zarf-package-dev: ## Build the Zarf package from this tree's own images, with no published release.
 	$(MAKE) docker-build release-manifests TAG=$(DEV_VERSION)
+	# release-manifests rewrote the image tag in both through `kustomize edit set image`, and a
+	# dev tag is not something to commit. Here rather than last, so a failed create restores too.
+	git restore bootstrap/config/manager/kustomization.yaml controlplane/config/manager/kustomization.yaml
 	cp $(RELEASE_DIR)/bootstrap-components.yaml     manifest/turtle/bootstrap/
 	cp $(RELEASE_DIR)/control-plane-components.yaml manifest/turtle/control-plane/
 	cp $(RELEASE_DIR)/metadata.yaml                 manifest/turtle/bootstrap/
