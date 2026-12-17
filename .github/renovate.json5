@@ -313,9 +313,13 @@
   // The mage target behind `make vendor-osv`, called directly: make spawns bash with
   // `-euo pipefail`, and in Renovate's container that bash sources an /etc/bash.bashrc
   // that reads PS1 unguarded, which `-u` turns into an exit 1 before the recipe runs.
+  //
+  // Guarded with `command -v go` because the task runs on every branch regardless of manager,
+  // while Renovate only installs `go` into its container when `gomod` updates a branch; a
+  // non-gomod branch processed before any gomod one would otherwise fail with `spawn go ENOENT`.
   postUpgradeTasks: {
     commands: [
-      "go tool mage generate:osvOverrides",
+      "sh -c 'command -v go >/dev/null 2>&1 || exit 0; exec go tool mage generate:osvOverrides'",
     ],
     fileFilters: [
       "**/osv-scanner.toml",
