@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.14.0](https://github.com/colonel-byte/cluster-api-provider-cargoship/compare/v0.13.3...v0.14.0) (2026-12-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* **deps:** update cargoship to v0.47.4 ([#307](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/307))
+
+### Bug Fixes
+
+* **deps:** update module github.com/zarf-dev/zarf to v1.1.1 ([#296](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/296)) ([a4dda91](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/a4dda9160b81828d4906a7d8c9513d64aef6c07d))
+* **deps:** update module golang.org/x/crypto to v0.62.0 ([#299](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/299)) ([31efae7](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/31efae78bc1b302537898e41df683dd7979055c8))
+
+
+### Miscellaneous
+
+* **deps:** update actions/create-github-app-token action to v3.5.0-beta ([#297](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/297)) ([b239bef](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/b239befd26833e9bb4dc9a0eb0d0c0f920c40655))
+* **deps:** update cargoship to v0.47.4 ([#307](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/307)) ([b6d92ff](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/b6d92ff3fe7cc398e2ac74f5454a19b3cd9fadac))
+* **deps:** update dependency zarf-dev/zarf to v1.1.1 ([#290](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/290)) ([65eecac](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/65eecac49098b8534e1a1ad810d7639c0cb03e0e))
+* **deps:** update module github.com/grpc-ecosystem/grpc-gateway/v2 to v2.35.0 ([#306](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/306)) ([8ce38ab](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/8ce38abc295dda8dfcddc0b606afc4a399d63b8e))
+* **deps:** update module github.com/huandu/xstrings to v1.6.12 ([#291](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/291)) ([207324b](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/207324b77ffa8e2628c4d251997ab12ea42d2fe5))
+* **deps:** update module github.com/lithammer/fuzzysearch to v1.1.10 ([#292](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/292)) ([f65e480](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/f65e4800cf3612b04dc96a33f4cd7f82e03c7c1d))
+* **deps:** update module github.com/onsi/ginkgo/v2 to v2.38.0 ([#298](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/298)) ([fd9e75f](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/fd9e75fb44e0bef34d846aa18b263ec314b4c1e8))
+* **deps:** update module github.com/onsi/gomega to v1.46.0 ([#293](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/293)) ([b77004f](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/b77004f280a3dd5b82963b526f8502b6a5ff9b71))
+* **deps:** update module github.com/sigstore/cosign/v3 to v3.1.7 ([#305](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/305)) ([d928ffb](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/d928ffb9115bdccd238dbd63eaafda0642539b11))
+* **deps:** update module github.com/sigstore/sigstore-go to v1.4.2 ([#294](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/294)) ([9748ec1](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/9748ec1efb857d56a2ef1de79304d14766703395))
+* **deps:** update openapi ([#295](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/295)) ([e6fd9e6](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/e6fd9e699c17945d17f9d06409673f77d5cea6e6))
+* **deps:** update oras-project/setup-oras action to v2.0.5 ([#304](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/304)) ([2c05715](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/2c0571572c60f64a4585902467517b6acc646dd6))
+
+
+### CI/CD
+
+* **renovate:** skip the post-upgrade task when go is absent ([#302](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/302)) ([926d751](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/926d751b6728c92519359f5cab44c3db715478ad))
+* **smoke:** drop buildx and log in to Docker Hub ([#301](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/301)) ([719be5d](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/719be5da57805cc93d709ae979e98a0ca47c3ec9))
+
 ## [0.13.3](https://github.com/colonel-byte/cluster-api-provider-cargoship/compare/v0.13.2...v0.13.3) (2026-12-15)
 
 
