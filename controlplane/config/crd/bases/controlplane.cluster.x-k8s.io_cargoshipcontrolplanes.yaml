@@ -178,6 +178,7 @@ spec:
                   docs/agent/choice-clusterconfig-validation.md.
 
                   loadbalancer is ignored here; controlPlaneEndpoint above is the contract field for it.
+                type: object
                 x-kubernetes-preserve-unknown-fields: true
               controlPlaneEndpoint:
                 description: |-
@@ -676,6 +677,7 @@ spec:
                       format: date-time
                       type: string
                     message:
+                      default: ""
                       description: |-
                         message is a human readable message indicating details about the transition.
                         This may be an empty string.
@@ -714,7 +716,6 @@ spec:
                       type: string
                   required:
                   - lastTransitionTime
-                  - message
                   - reason
                   - status
                   - type

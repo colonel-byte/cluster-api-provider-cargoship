@@ -34,10 +34,9 @@ ENVTEST := go tool setup-envtest
 # itself, which is why the generators there can be ordinary Go packages with tests.
 MAGE := go tool mage
 
-# golangci-lint is deliberately NOT a tool dependency. Adding it to go.mod drags k8s.io/* up to a
-# patch release that wants structured-merge-diff/v7 while cluster-api pins v6, and the module
-# stops building. It is run through the pre-commit hooks instead, which is also how
-# colonel-byte/cargoship runs it. See docs/agent/choice-tool-dependencies.md.
+# golangci-lint is deliberately NOT a tool dependency. It is run through the pre-commit hooks
+# instead, which is also how colonel-byte/cargoship runs it. The build breakage that first kept
+# it out of go.mod has lapsed; see docs/agent/choice-tool-dependencies.md before moving it.
 
 ENVTEST_K8S_VERSION ?= 1.34.x
 RELEASE_DIR ?= out

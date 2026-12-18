@@ -61,9 +61,9 @@ repos:
   - repo: https://github.com/golangci/golangci-lint
     rev: v2.15.0
     hooks:
-      # Run from here rather than from go.mod as a tool dependency. Adding it to go.mod drags
-      # k8s.io/* up to a patch release wanting structured-merge-diff/v7 while cluster-api pins
-      # v6, and the module stops building. See docs/agent/choice-tool-dependencies.md.
+      # Run from here rather than from go.mod as a tool dependency, which is also how
+      # colonel-byte/cargoship runs it. The build breakage that first kept it out of go.mod has
+      # lapsed; see docs/agent/choice-tool-dependencies.md before moving it.
       - id: golangci-lint
         language_version: "1.27.5"
         exclude: vendor/.*
