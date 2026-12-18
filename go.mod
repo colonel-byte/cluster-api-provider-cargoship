@@ -11,7 +11,6 @@ require (
 	golang.org/x/crypto v0.62.0
 	k8s.io/api v0.38.0
 	k8s.io/apiextensions-api v0.38.0
-	k8s.io/apiextensions-apiserver v0.38.0
 	k8s.io/apimachinery v0.38.0
 	k8s.io/client-go v0.38.0
 	k8s.io/utils v0.0.0-20261209134722-0fdc4ec4e9cd
@@ -246,6 +245,7 @@ require (
 	gopkg.in/inf.v0 v0.9.1 // indirect
 	gopkg.in/warnings.v0 v0.1.2 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
+	k8s.io/apiextensions-apiserver v0.38.0 // indirect
 	k8s.io/apiserver v0.38.0 // indirect
 	k8s.io/code-generator v0.38.0 // indirect
 	k8s.io/gengo/v2 v2.0.0-20260408192533-25e2208e0dc3 // indirect
