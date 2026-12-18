@@ -266,7 +266,7 @@ github.com/containerd/platforms
 # github.com/coreos/go-oidc/v3 v3.22.0
 ## explicit; go 1.25.0
 github.com/coreos/go-oidc/v3/oidc
-# github.com/creasty/defaults v1.11.0
+# github.com/creasty/defaults v1.11.1
 ## explicit; go 1.22
 github.com/creasty/defaults
 # github.com/cyberphone/json-canonicalization v0.0.0-20261011152517-32a48195b9b2
