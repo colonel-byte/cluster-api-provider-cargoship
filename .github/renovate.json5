@@ -275,6 +275,14 @@
       ],
       enabled: false,
     },
+    // Superseded by github.com/oras-project/oras-go/v3, which is what this module imports. v2
+    // is only here because cargoship and zarf still require it, so its version is theirs.
+    {
+      matchPackageNames: [
+        "oras.land/oras-go/v2",
+      ],
+      enabled: false,
+    },
     // The `go` directive and the toolchain line are a decision about the language version,
     // not a dependency update, so they are not Renovate's to move.
     {
