@@ -7,7 +7,7 @@ require (
 	github.com/k0sproject/rig/v2 v2.4.1
 	github.com/magefile/mage v1.17.2
 	github.com/opencontainers/image-spec v1.1.1
-	github.com/zarf-dev/zarf v1.1.1
+	github.com/zarf-dev/zarf v1.2.0
 	golang.org/x/crypto v0.62.0
 	k8s.io/api v0.38.0
 	k8s.io/apiextensions-api v0.38.0
