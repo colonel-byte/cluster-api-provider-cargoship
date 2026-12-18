@@ -15,8 +15,8 @@ require (
 	k8s.io/client-go v0.38.0
 	k8s.io/utils v0.0.0-20261209134722-0fdc4ec4e9cd
 	oras.land/oras-go/v2 v2.7.1
-	sigs.k8s.io/cluster-api v1.14.4
-	sigs.k8s.io/cluster-api/api v1.14.4
+	sigs.k8s.io/cluster-api v1.15.1
+	sigs.k8s.io/cluster-api/api v1.15.1
 	sigs.k8s.io/controller-runtime v0.25.3
 	sigs.k8s.io/yaml v1.6.0
 )
@@ -248,16 +248,16 @@ require (
 	k8s.io/apiextensions-apiserver v0.38.0 // indirect
 	k8s.io/apiserver v0.38.0 // indirect
 	k8s.io/code-generator v0.38.0 // indirect
-	k8s.io/gengo/v2 v2.0.0-20260408192533-25e2208e0dc3 // indirect
+	k8s.io/gengo/v2 v2.0.0-20261201014101-14b0fe469b16 // indirect
 	k8s.io/klog/v2 v2.140.0 // indirect
 	k8s.io/kube-openapi v0.0.0-20261124193638-7c5f465a2be7 // indirect
 	sigs.k8s.io/controller-runtime/tools/setup-envtest v0.25.3 // indirect
 	sigs.k8s.io/controller-tools v0.23.0 // indirect
 	sigs.k8s.io/json v0.0.0-20260909141634-11ed52e25bc5 // indirect
-	sigs.k8s.io/kustomize/api v0.21.2 // indirect
-	sigs.k8s.io/kustomize/cmd/config v0.21.2 // indirect
-	sigs.k8s.io/kustomize/kustomize/v5 v5.8.2 // indirect
-	sigs.k8s.io/kustomize/kyaml v0.21.2 // indirect
+	sigs.k8s.io/kustomize/api v0.21.3 // indirect
+	sigs.k8s.io/kustomize/cmd/config v0.21.3 // indirect
+	sigs.k8s.io/kustomize/kustomize/v5 v5.8.3 // indirect
+	sigs.k8s.io/kustomize/kyaml v0.21.3 // indirect
 	sigs.k8s.io/randfill v1.0.0 // indirect
 	sigs.k8s.io/structured-merge-diff/v7 v7.0.1 // indirect
 )
