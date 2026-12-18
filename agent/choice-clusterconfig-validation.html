@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-425c05a1.js";
+            window.path_to_searchindex_js = "../searchindex-d1486699.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-8d058433.js"></script>
@@ -183,7 +183,7 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="specclusterconfig-is-guarded-in-go-because-cel-cannot-be-pointed-at-it"><a class="header" href="#specclusterconfig-is-guarded-in-go-because-cel-cannot-be-pointed-at-it"><code>spec.clusterConfig</code> is guarded in Go, because CEL cannot be pointed at it</a></h1>
-<p><code>spec.clusterConfig</code> carries a cargoship cluster configuration verbatim, as an opaque object: <code>*apiextensionsv1.JSON</code> with <code>+kubebuilder:pruning:PreserveUnknownFields</code>, which generates a schema with no <code>type</code> and nothing but <code>x-kubernetes-preserve-unknown-fields: true</code>. The reasoning for carrying it that way is in the field’s own doc comment - the YAML an operator writes here is the YAML of a cargoship inventory, so it needs no translation and cannot drift from the schema cargoship validates against.</p>
+<p><code>spec.clusterConfig</code> carries a cargoship cluster configuration verbatim, as an opaque object: <code>*apiextensionsv1.JSON</code> with <code>+kubebuilder:pruning:PreserveUnknownFields</code>, which generates a schema of <code>type: object</code> and <code>x-kubernetes-preserve-unknown-fields: true</code> and nothing else. The reasoning for carrying it that way is in the field’s own doc comment - the YAML an operator writes here is the YAML of a cargoship inventory, so it needs no translation and cannot drift from the schema cargoship validates against.</p>
 <p>The obvious way to guard the parts of it that are easy to get wrong - a profile’s <code>concurrency</code>, a firewall rule’s <code>port</code> - is a CEL validation rule, the way <code>DistroSource</code> guards its own combinations. <strong>It does not work, and it does not fail quietly.</strong> The CEL type resolver in apiextensions skips subtrees it has no schema information for, so a rule naming <code>self.clusterConfig.profiles</code> does not merely never fire: the expression does not compile, and the API server rejects the custom resource definition that carries it. There is no CEL for this field short of giving it a real schema, which means mirroring cargoship’s config types field by field and owning a copy that drifts on every cargoship release.</p>
 <p>So the guard is Go, in <code>converge.validateClusterConfig</code>, run from <code>DecodeClusterConfig</code>.</p>
 <h2 id="what-it-checks-and-what-it-deliberately-is-not"><a class="header" href="#what-it-checks-and-what-it-deliberately-is-not">What it checks, and what it deliberately is not</a></h2>

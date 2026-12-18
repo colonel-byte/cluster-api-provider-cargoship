@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-425c05a1.js";
+            window.path_to_searchindex_js = "../searchindex-d1486699.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-8d058433.js"></script>
@@ -191,7 +191,7 @@
 <li><code>make verify-vendor</code> passes, which catches a dependency bump that brings in a module carrying a lockfile no override covers.</li>
 </ul>
 <p>This matters more here than in most repositories: <code>vendor/</code> is committed and every job builds with <code>-mod=vendor</code>, so a stale tree means CI tests different code than <code>go.mod</code> declares - silently, and in the direction of passing.</p>
-<p>The <code>k8s.io/*</code> modules are held at the versions <code>sigs.k8s.io/cluster-api</code> was built against. Read <a href="../agent/choice-tool-dependencies.html">tool dependencies</a> before raising a pin: a newer patch wants <code>structured-merge-diff/v7</code> while cluster-api pins v6, and the module stops compiling.</p>
+<p>The <code>k8s.io/*</code> modules are kept on one minor release, the one cargoship requires. Read <a href="../agent/choice-tool-dependencies.html">tool dependencies</a> before raising one of them: a module left a minor behind the others puts <code>structured-merge-diff</code> v6 and v7 in the same graph, and the module stops compiling - under <code>-tags=envtest</code> only, so these checks and <code>go build ./...</code> stay green.</p>
 <p>Renovate re-vendors on every gomod update and trips the <code>vendor/</code> check every time; <a href="fix-vendor-osv.html">fix-vendor-osv</a> pushes the regenerated overrides back onto its branch.</p>
 
                     </main>

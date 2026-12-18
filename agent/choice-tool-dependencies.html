@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-425c05a1.js";
+            window.path_to_searchindex_js = "../searchindex-d1486699.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-8d058433.js"></script>
@@ -185,16 +185,20 @@
                         <h1 id="tool-versions-live-in-gomod-except-golangci-lint"><a class="header" href="#tool-versions-live-in-gomod-except-golangci-lint">Tool versions live in <code>go.mod</code>, except golangci-lint</a></h1>
 <p><code>controller-gen</code>, <code>kustomize</code> and <code>setup-envtest</code> are <code>tool</code> directives in <code>go.mod</code>. The <code>Makefile</code> calls them through <code>go tool</code>, so there is no version to pin in two places, Renovate owns the bumps, and a vendored checkout resolves them with no network access - which is the same property the rest of this repository has.</p>
 <p><strong><code>golangci-lint</code> is deliberately not one of them.</strong> It runs from <code>.pre-commit-config.yaml</code>, which is also how <code>colonel-byte/cargoship</code> runs it.</p>
-<h2 id="why-golangci-lint-cannot-be-a-tool-dependency-here"><a class="header" href="#why-golangci-lint-cannot-be-a-tool-dependency-here">Why golangci-lint cannot be a tool dependency here</a></h2>
-<p>A tool directive puts the tool’s dependencies in the module’s own graph. golangci-lint’s graph pulls <code>k8s.io/*</code> up to a newer patch release than Cluster API’s, and the two are not compatible:</p>
+<h2 id="why-golangci-lint-was-kept-out"><a class="header" href="#why-golangci-lint-was-kept-out">Why golangci-lint was kept out</a></h2>
+<p>A tool directive puts the tool’s dependencies in the module’s own graph. When this was decided, golangci-lint’s graph pulled <code>k8s.io/*</code> up to a newer release than the rest of the module was on, and the two were not compatible:</p>
 <pre><code>k8s.io/apimachinery@v0.37.2 pkg/util/managedfields/internal/typeconverter.go:51:
   cannot use typeSchema.Types (variable of type []sigs.k8s.io/structured-merge-diff/v7/schema.TypeDef)
   as []sigs.k8s.io/structured-merge-diff/v6/schema.TypeDef value in struct literal
 </code></pre>
-<p><code>sigs.k8s.io/cluster-api@v1.14.4</code> is built against <code>structured-merge-diff/v6</code>. The newer <code>apimachinery</code> that golangci-lint drags in is built against <code>v7</code>. Both are in the graph, and <code>k8s.io/kube-openapi</code> resolves to a version that hands <code>v7</code> types to a <code>v6</code> signature - so <strong>the whole module stops compiling</strong>, including the two managers, and <code>go mod tidy</code> does not resolve it because tidy is what causes it.</p>
-<p>The symptom is confusing enough to be worth writing down: the first thing that breaks is <code>golangci-lint</code> itself, reporting a <code>typecheck</code> error against <code>pkg/manager/manager.go</code> with ten levels of nested “could not import”. That reads like a problem with the file. It is not.</p>
+<p>The <code>k8s.io/*</code> modules then in <code>go.mod</code> were built against <code>structured-merge-diff/v6</code>, and the newer ones golangci-lint dragged in were built against <code>v7</code>. With both in the graph, <code>k8s.io/kube-openapi</code> resolved to a version that handed <code>v7</code> types to a <code>v6</code> signature - so <strong>the whole module stopped compiling</strong>, including the two managers, and <code>go mod tidy</code> did not resolve it because tidy is what caused it.</p>
+<p>The symptom is confusing enough to be worth writing down: the first thing that broke was <code>golangci-lint</code> itself, reporting a <code>typecheck</code> error against <code>pkg/manager/manager.go</code> with ten levels of nested “could not import”. That reads like a problem with the file. It is not.</p>
+<h2 id="that-reason-has-lapsed-and-the-failure-has-not"><a class="header" href="#that-reason-has-lapsed-and-the-failure-has-not">That reason has lapsed, and the failure has not</a></h2>
+<p>cargoship v0.47.4 requires <code>k8s.io/apimachinery</code> and <code>k8s.io/client-go</code> v0.38.0, so the whole <code>k8s.io/*</code> line in <code>go.mod</code> moved to v0.38.0, which is built on <code>structured-merge-diff/v7</code> throughout. <code>v6</code> is no longer in <code>go.mod</code>, and the <code>exclude</code> that held <code>k8s.io/kube-openapi</code> back went with it. Adding golangci-lint v2.15.0 as a tool was tried on 2026-12-17 against that graph: <code>go build ./...</code> passed and no <code>k8s.io/*</code> version moved.</p>
+<p>golangci-lint is still not a tool dependency, because nothing has been decided beyond the reason going away: <code>.pre-commit-config.yaml</code> is where <code>colonel-byte/cargoship</code> runs it too, and <code>scan-lint.yaml</code> reads its version from there. Moving it is now a choice rather than a breakage.</p>
+<p>The clash itself is still one <code>go get</code> away. Any <code>k8s.io/*</code> module left a minor behind the others reproduces it: during the v0.38.0 move, <code>k8s.io/apiextensions-apiserver</code> stayed at v0.37.2 for one step, and the module failed with the same <code>v6</code>/<code>v7</code> error. <strong>It failed only under <code>-tags=envtest</code></strong>, because that is the only build that compiles the apply configurations - <code>go build ./...</code> and <code>make test</code> were both green.</p>
 <h2 id="if-you-need-to-add-a-tool"><a class="header" href="#if-you-need-to-add-a-tool">If you need to add a tool</a></h2>
-<p>Add it, then check <code>go build ./...</code> <strong>and</strong> <code>grep structured-merge-diff go.mod</code>. If the version moved, the tool is not safe to add here. The <code>k8s.io</code> modules are pinned to the versions <code>cluster-api</code> wants, not to latest, for this reason - a <code>go get -u</code> across them is not a routine upgrade.</p>
+<p>Add it, then run <code>go build ./...</code> <strong>and</strong> <code>go vet -tags=envtest ./...</code>, and check <code>grep -E 'k8s.io/|structured-merge-diff' go.mod</code>. Every <code>k8s.io/*</code> module with a <code>v0.x</code> version should be on the same minor, and <code>structured-merge-diff</code> should appear at one major version only. If the tool moved one of them and not the rest, it is not safe to add as it stands. The <code>k8s.io/*</code> line is set by what cargoship requires - cluster-api v1.14.4 and controller-runtime v0.25.3 both ask for an older one - so a <code>go get -u</code> across those modules is not a routine upgrade.</p>
 
                     </main>
 

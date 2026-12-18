@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-425c05a1.js";
+            window.path_to_searchindex_js = "../searchindex-d1486699.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-8d058433.js"></script>
@@ -184,7 +184,8 @@
                     <main>
                         <h1 id="check-the-kustomize-hold"><a class="header" href="#check-the-kustomize-hold">Check the kustomize hold</a></h1>
 <p>Source: <a href="https://github.com/colonel-byte/cluster-api-provider-cargoship/blob/main/.github/workflows/check-kustomize-hold.yaml"><code>check-kustomize-hold.yaml</code></a>. Runs weekly on a schedule, and on demand.</p>
-<p><code>go.mod</code> holds <code>sigs.k8s.io/kustomize/*</code> below the latest patch release, because the newer releases require a <code>k8s.io/kube-openapi</code> that moved to <code>structured-merge-diff</code> v7 while the pinned apimachinery still compiles against v6. Taking the bump breaks every job with <code>cannot use typeSchema.Types ... v7/schema.TypeDef as v6/schema.TypeDef</code>.</p>
+<p><code>go.mod</code> holds <code>sigs.k8s.io/kustomize/*</code> below the latest patch release. The hold was taken because the newer releases require a <code>k8s.io/kube-openapi</code> that moved to <code>structured-merge-diff</code> v7 while the apimachinery then in <code>go.mod</code> compiled against v6, and taking the bump broke every job with <code>cannot use typeSchema.Types ... v7/schema.TypeDef as v6/schema.TypeDef</code>.</p>
+<p>That stopped being true when <code>k8s.io/*</code> moved to v0.38.0, which is built on v7: the bump to 0.21.3 / 5.8.3 was tried on 2026-12-17 and <code>go build ./...</code> passed. The hold is still in <code>go.mod</code> and is now only waiting to be lifted, which this job will report on its next run.</p>
 <p>Nothing in the tree records when that stops being true, and the hold is on tool-only dependencies nobody imports, so it would sit there unnoticed indefinitely. This job tries the bump every week - <code>go get ...@latest</code>, <code>go mod tidy</code>, <code>go mod vendor</code>, <code>go build ./...</code> - and opens or updates an issue the week it compiles.</p>
 <p>It never commits anything. Picking versions is Renovate’s job, and the lift wants a human to run the tests; the issue carries the <code>go.mod</code> diff and asks for <code>make verify</code> to be run by hand on the real change.</p>
 <p>An unchanged <code>go.mod</code> means kustomize is already at the latest release, so there is no hold left to lift and nothing is reported. That is checked before the build, because a no-op upgrade builds fine and would otherwise open an issue every week.</p>
