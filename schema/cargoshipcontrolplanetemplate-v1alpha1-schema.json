@@ -99,6 +99,7 @@
                 },
                 "clusterConfig": {
                   "description": "clusterConfig is the cargoship cluster configuration's spec.config, verbatim.",
+                  "type": "object",
                   "x-kubernetes-preserve-unknown-fields": true
                 },
                 "controlPlaneEndpoint": {

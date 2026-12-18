@@ -72,6 +72,7 @@
         },
         "clusterConfig": {
           "description": "clusterConfig is the cargoship cluster configuration's spec.config, verbatim.\n\nIt is carried as an opaque object rather than mirrored field by field, which is a deliberate\ntrade. What it buys: the YAML here is the YAML of a cargoship inventory, so it needs no\ntranslation and cannot drift from the schema cargoship actually validates against -- and\ncargoship does validate it, against the package's own values schema, before any phase runs.\nWhat it costs: the API server will not reject a typo in it. A validation rule cannot help\n-- CEL is not given the contents of a field with x-kubernetes-preserve-unknown-fields -- so\na mistake surfaces as a reconcile error on the custom resource rather than as a rejected\napply. The ones that can be found without reaching a host are found on the first reconcile\nand reported on the Converged condition as ClusterConfigInvalid: an unknown key, a\nregistry that configures nothing, a profile inheriting one that does not exist, a port or\na concurrency cargoship's own validators refuse. See\ndocs/agent/choice-clusterconfig-validation.md.\n\nloadbalancer is ignored here; controlPlaneEndpoint above is the contract field for it.",
+          "type": "object",
           "x-kubernetes-preserve-unknown-fields": true
         },
         "controlPlaneEndpoint": {

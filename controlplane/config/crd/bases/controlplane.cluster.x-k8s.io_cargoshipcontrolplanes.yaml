@@ -178,6 +178,7 @@ spec:
                   docs/agent/choice-clusterconfig-validation.md.
 
                   loadbalancer is ignored here; controlPlaneEndpoint above is the contract field for it.
+                type: object
                 x-kubernetes-preserve-unknown-fields: true
               controlPlaneEndpoint:
                 description: |-
