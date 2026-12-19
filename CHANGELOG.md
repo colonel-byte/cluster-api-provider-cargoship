@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.14.1](https://github.com/colonel-byte/cluster-api-provider-cargoship/compare/v0.14.0...v0.14.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **deps:** move to github.com/oras-project/oras-go/v3 ([#316](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/316)) ([e2ddcc1](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/e2ddcc1e04c93830a513936d4ff0d3c7ba48d597))
+* **deps:** update k8s ([#170](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/170)) ([9ab1c8c](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/9ab1c8ceb118487e8fa00d8001aba992a875efc0))
+* **deps:** update module github.com/zarf-dev/zarf to v1.2.0 ([#312](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/312)) ([f5c274b](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/f5c274b596333317767d1ee5a0e3046638649a5a))
+
+
+### Miscellaneous
+
+* **deps:** update actions/create-github-app-token action to v3.5.0 ([#313](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/313)) ([34abff0](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/34abff0f9a891230087079c6bf8b74bc2455e9e8))
+* **deps:** update dependency zarf-dev/zarf to v1.2.0 ([#311](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/311)) ([dac3aeb](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/dac3aeb88be57d35ba55d6f6592f059d533faaf9))
+* **deps:** update github.com/azure/go-ntlmssp digest to ab9b51f ([#309](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/309)) ([8d7f948](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/8d7f9485e0ef48292df594978ac61eb86f7fb73c))
+* **deps:** update golangci/golangci-lint-action action to v10 ([#320](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/320)) ([a14df22](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/a14df22aba9020044b38d44c1459ecc7b77d2fb6))
+* **deps:** update googleapis/release-please-action action to v5.0.4 ([#315](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/315)) ([d4ba497](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/d4ba497b9591db6ac288884724e2007d0aca5f2e))
+* **deps:** update module github.com/creasty/defaults to v1.11.1 ([#310](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/310)) ([0b88ca2](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/0b88ca2fe98441f1be4a1e5b5974fbb0b3e5fccd))
+* **deps:** update module github.com/gabriel-vasile/mimetype to v1.4.17 ([#314](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/314)) ([7bdd3ff](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/7bdd3ff6c502071967fc4b424bb6dee38ddf70b6))
+* **deps:** update module github.com/onsi/ginkgo/v2 to v2.39.0 ([#318](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/318)) ([fe78a99](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/fe78a99ee8664e73f94d61a945cebf519fa6ba82))
+* **deps:** update module github.com/onsi/gomega to v1.47.0 ([#319](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/319)) ([66c1a5f](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/66c1a5f93360898dc92526ac9fd5091ea87b6fe2))
+* **deps:** update openapi to v0.31.0 ([#317](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/317)) ([aab8a30](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/aab8a305774b982f6d112b60e397aba71527c487))
+
 ## [0.14.0](https://github.com/colonel-byte/cluster-api-provider-cargoship/compare/v0.13.3...v0.14.0) (2026-12-18)
 
 
