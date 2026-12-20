@@ -432,7 +432,7 @@ github.com/go-logr/stdr
 # github.com/go-logr/zapr v1.3.0
 ## explicit; go 1.18
 github.com/go-logr/zapr
-# github.com/go-openapi/analysis v1.0.4
+# github.com/go-openapi/analysis v1.0.5
 ## explicit; go 1.26.0
 github.com/go-openapi/analysis
 github.com/go-openapi/analysis/internal/flatten/normalize
@@ -457,7 +457,7 @@ github.com/go-openapi/core/json/types
 # github.com/go-openapi/errors v0.22.9
 ## explicit; go 1.26.0
 github.com/go-openapi/errors
-# github.com/go-openapi/go-yaml v0.0.7
+# github.com/go-openapi/go-yaml v0.0.8
 ## explicit; go 1.26.0
 github.com/go-openapi/go-yaml/ast
 github.com/go-openapi/go-yaml/codec
@@ -489,7 +489,7 @@ github.com/go-openapi/jsonpointer/jsonname
 ## explicit; go 1.26.0
 github.com/go-openapi/jsonreference
 github.com/go-openapi/jsonreference/internal
-# github.com/go-openapi/loads v0.26.1
+# github.com/go-openapi/loads v0.27.0
 ## explicit; go 1.26.0
 github.com/go-openapi/loads
 # github.com/go-openapi/runtime v0.34.1
@@ -550,7 +550,7 @@ github.com/go-openapi/swag/typeutils
 ## explicit; go 1.26.0
 github.com/go-openapi/swag/yamlutils
 github.com/go-openapi/swag/yamlutils/internal/legacy
-# github.com/go-openapi/validate v1.0.6
+# github.com/go-openapi/validate v1.0.7
 ## explicit; go 1.26.0
 github.com/go-openapi/validate
 # github.com/go-sprout/sprout v1.1.2
