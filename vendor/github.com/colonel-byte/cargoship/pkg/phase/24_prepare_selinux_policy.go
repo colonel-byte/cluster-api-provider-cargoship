@@ -16,20 +16,28 @@ package phase
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/colonel-byte/cargoship/api/colonel-byte.dev/v1alpha1/cluster"
 	"github.com/colonel-byte/cargoship/api/colonel-byte.dev/v1alpha1/distro"
+	"github.com/colonel-byte/cargoship/config"
+	"github.com/colonel-byte/cargoship/pkg/helpers"
+	"github.com/k0sproject/rig/v2/remotefs"
 	"github.com/zarf-dev/zarf/src/pkg/logger"
 )
 
 const (
-	// SELinuxPolicyDir is the directory on the host holding cargoship's CIL policy modules
+	// SELinuxPolicyDir is the directory on the host holding cargoship's policy modules
 	SELinuxPolicyDir = "/var/lib/cargoship/selinux"
 	// SELinuxStateFile records the settings cargoship changed, so a reset can restore them
 	SELinuxStateFile = SELinuxPolicyDir + "/cargoship-state.json"
@@ -60,6 +68,10 @@ type selinuxState struct {
 type selinuxStateModule struct {
 	Name     string `json:"name"`
 	Priority int    `json:"priority"`
+	// File is the module's file name under SELinuxPolicyDir, empty in a record written before a module could be a .pp.
+	File string `json:"file,omitempty"`
+	// Digest is the sha256 of the module cargoship installed.
+	Digest string `json:"digest,omitempty"`
 }
 
 // selinuxStateFileContext is one added mapping, carrying what semanage fcontext -d needs.
@@ -76,6 +88,34 @@ type PrepareSelinuxPolicy struct {
 	// writing it, so it can report a real diff rather than only that something moved.
 	hostChanges
 	selinuxPolicyHosts cluster.Hosts
+
+	// skipped records the modules no entry matched on a host. Written from the parallel apply.
+	skippedMu sync.Mutex
+	skipped   []Warning
+}
+
+// Warnings reports the modules a host was skipped for. See warningReporter in 05_manager.go.
+func (p *PrepareSelinuxPolicy) Warnings() []Warning {
+	p.skippedMu.Lock()
+	defer p.skippedMu.Unlock()
+	return slices.Clone(p.skipped)
+}
+
+// selinuxHostOS is what h's os-release reported, with the ID DetectOS may have replaced restored.
+func selinuxHostOS(h *cluster.Host) (id string, idLike []string, version string) {
+	if h.OSRelease == nil {
+		return "", nil, ""
+	}
+	id = h.Metadata.OSID
+	if id == "" {
+		id = h.OSRelease.ID
+	}
+	return id, h.OSRelease.IDLike, h.OSRelease.Version
+}
+
+// modulesFor is the modules h takes, and the names of those no entry matched its OS.
+func (p *PrepareSelinuxPolicy) modulesFor(h *cluster.Host) ([]distro.SELinuxModule, []string) {
+	return p.manager.Distro.Spec.Config.OS.SELinux.ModulesFor(selinuxHostOS(h))
 }
 
 // Prepare the phase
@@ -94,12 +134,22 @@ func (p *PrepareSelinuxPolicy) Title() string {
 
 // Explanation about the current phase, used for documentation generation
 func (p *PrepareSelinuxPolicy) Explanation() string {
-	return "Installs the policy modules, booleans and file contexts from spec.config.os.selinux, creating the directories a file context lists, on hosts running SELinux in enforcing mode, using semodule, setsebool and semanage fcontext"
+	return "Installs the policy modules the host's operating system selects, and the booleans and file contexts, from spec.config.os.selinux, creating the directories a file context lists, on hosts running SELinux in enforcing mode, using semodule, setsebool and semanage fcontext"
 }
 
 // Run the phase
 func (p *PrepareSelinuxPolicy) Run(ctx context.Context) error {
 	// Checked again here because a package can be built by something other than cargoship.
+	if err := p.manager.Distro.Spec.Config.OS.SELinux.Validate(); err != nil {
+		return err
+	}
+	// A sourced module is staged under its index in the list, which the per-host selection does not keep.
+	modules := p.manager.Distro.Spec.Config.OS.SELinux.Modules
+	for i := range modules {
+		if name, err := modules[i].FileName(); err == nil && modules[i].Source != "" {
+			modules[i].LocalPath = filepath.Join(p.manager.TempDirectory, config.SELinuxDir, strconv.Itoa(i), name)
+		}
+	}
 	for _, fc := range p.manager.Distro.Spec.Config.OS.SELinux.FileContexts {
 		if err := fc.Validate(); err != nil {
 			return err
@@ -122,10 +172,21 @@ func (p *PrepareSelinuxPolicy) ShouldRun() bool {
 	return len(p.selinuxPolicyHosts) > 0 && !p.manager.Distro.Spec.Config.OS.SELinux.IsZero()
 }
 
-// applyModules writes every CIL module to the host and installs it. The modules run ahead of the
+// applyModules writes every module the host's OS selects to the host and installs it. The modules run ahead of the
 // booleans and file contexts because a module can define the type a context refers to.
 func (p *PrepareSelinuxPolicy) applyModules(ctx context.Context, h *cluster.Host) error {
-	modules := p.manager.Distro.Spec.Config.OS.SELinux.Modules
+	modules, unmatched := p.modulesFor(h)
+	// A warning, not an error: a selector miss means the module was not built for this host.
+	for _, name := range unmatched {
+		id, _, version := selinuxHostOS(h)
+		logger.From(ctx).Warn("no selinux module entry matches the host operating system, skipping it", "host", h, "module", name, "os", id, "version", version)
+		p.skippedMu.Lock()
+		p.skipped = append(p.skipped, Warning{
+			Host:   h.ConfiguredAddress(),
+			Reason: fmt.Sprintf("selinux module %s skipped, no entry matches %s %s", name, id, version),
+		})
+		p.skippedMu.Unlock()
+	}
 	if len(modules) == 0 {
 		return nil
 	}
@@ -136,35 +197,65 @@ func (p *PrepareSelinuxPolicy) applyModules(ctx context.Context, h *cluster.Host
 	}
 
 	for _, m := range modules {
-		path := selinuxModulePath(m.Name)
+		name, err := m.FileName()
+		if err != nil {
+			return err
+		}
+		path := filepath.Join(SELinuxPolicyDir, name)
 
-		current := ""
-		if h.FileExist(path) {
-			current, err = h.ReadFile(path)
-			if err != nil {
-				return fmt.Errorf("failed to read %s: %w", path, err)
+		// A module that moved between inline CIL and a .pp source leaves its other file behind.
+		for _, ext := range []string{".cil", ".pp"} {
+			other := filepath.Join(SELinuxPolicyDir, m.Name+ext)
+			if other == path || !h.FileExist(other) {
+				continue
 			}
+			if err := p.Wet(func() error {
+				return h.DeleteFile(other)
+			}); err != nil {
+				logger.From(ctx).Warn("could not delete the module's previous file", "host", h, "file", other, "error", err)
+			}
+		}
+
+		exists := h.FileExist(path)
+		same, diff := false, ""
+		write := func() error {
+			return h.WriteFile(path, m.CIL, "0600")
+		}
+		if m.Source != "" {
+			// Compared by digest and uploaded as bytes: a .pp is binary, so there is no text to read back or diff.
+			same = exists && !h.FileChanged(m.LocalPath, path)
+			write = func() error {
+				return remotefs.Upload(h.Sudo().FS(), m.LocalPath, path, remotefs.WithPermissions(0o600))
+			}
+		} else {
+			current := ""
+			if exists {
+				current, err = h.ReadFile(path)
+				if err != nil {
+					return fmt.Errorf("failed to read %s: %w", path, err)
+				}
+			}
+			same = exists && current == m.CIL
+			diff = unifiedDiff(path, current, m.CIL)
 		}
 
 		// Both halves matter. Matching content with the module absent means an earlier run wrote
 		// the file and then failed to install it, and skipping would leave the policy inactive.
-		if current == m.CIL && installed[m.Name] {
+		if same && installed[m.Name] {
 			logger.From(ctx).Debug("selinux module already installed", "host", h, "module", m.Name)
 			p.observed(h)
 			continue
 		}
 
-		if current != m.CIL {
-			if err := p.Wet(func() error {
-				return h.WriteFile(path, m.CIL, "0600")
-			}); err != nil {
+		if !same {
+			if err := p.Wet(write); err != nil {
 				return fmt.Errorf("failed to write %s: %w", path, err)
 			}
 			reason := reasonOutOfSync
-			if current == "" {
+			if !exists {
 				reason = reasonMissing
 			}
-			p.changedFile(h, path, reason, unifiedDiff(path, current, m.CIL))
+			p.changedFile(h, path, reason, diff)
 		} else {
 			// The file is right and the module is not installed, which is the half-finished
 			// state the check above is about. Installing it changes the host even though
@@ -175,7 +266,38 @@ func (p *PrepareSelinuxPolicy) applyModules(ctx context.Context, h *cluster.Host
 		install := fmt.Sprintf("%s -X %d -i %s", SEModule, selinuxModulePriority(m), shellQuote(path))
 		logger.From(ctx).Info("installing selinux module", "host", h, "module", m.Name, "priority", selinuxModulePriority(m))
 		if err := p.Wet(func() error {
-			return h.SudoExec(install)
+			compiled := filepath.Ext(name) == ".pp"
+			if err := h.SudoExec(install); err != nil {
+				if compiled {
+					// semodule's own message is a linker error that names neither cause.
+					return fmt.Errorf("%w; a compiled module needs the policy it was built against on the host, such as container-selinux, and a module format the host's semodule reads", err)
+				}
+				return err
+			}
+			// semodule names a .pp from inside the file, so a mismatch installs under a name reset never removes.
+			if !compiled {
+				return nil
+			}
+			now, err := installedSELinuxModules(h)
+			if err != nil {
+				return err
+			}
+			if now[m.Name] {
+				return nil
+			}
+			// Taken back off rather than left: nothing records it, so nothing would ever remove it.
+			strays := straySELinuxModules(installed, now, modules)
+			for _, stray := range strays {
+				remove := fmt.Sprintf("%s -X %d -r %s", SEModule, selinuxModulePriority(m), shellQuote(stray))
+				if err := h.SudoExec(remove); err != nil {
+					logger.From(ctx).Warn("could not remove the module installed under another name", "host", h, "module", stray, "error", err)
+				}
+			}
+			if len(strays) == 0 {
+				// Already there before this run, so which module it is cannot be told from the list.
+				return fmt.Errorf("%s installed under another name; set the entry's name to the module's own", m.Source)
+			}
+			return fmt.Errorf("%s installed under another name (%s) and was removed; set the entry's name to the module's own", m.Source, strings.Join(strays, ", "))
 		}); err != nil {
 			return fmt.Errorf("failed to install selinux module %q: %w", m.Name, err)
 		}
@@ -297,6 +419,18 @@ func (p *PrepareSelinuxPolicy) recordState(ctx context.Context, h *cluster.Host)
 		}
 	}
 
+	// What an earlier apply put on the host and this package no longer asks for comes off before the record forgets it.
+	dropped := maps.Clone(state.Booleans)
+	maps.DeleteFunc(dropped, func(name string, _ bool) bool {
+		_, wanted := cfg.Booleans[name]
+		return wanted
+	})
+	p.restoreSELinuxBooleans(ctx, h, dropped)
+	maps.DeleteFunc(state.Booleans, func(name string, _ bool) bool {
+		_, gone := dropped[name]
+		return gone
+	})
+
 	if len(cfg.Booleans) > 0 {
 		names := slices.Sorted(maps.Keys(cfg.Booleans))
 		prior, err := currentSELinuxBooleans(h, names)
@@ -311,14 +445,30 @@ func (p *PrepareSelinuxPolicy) recordState(ctx context.Context, h *cluster.Host)
 		}
 	}
 
-	state.Modules = make([]selinuxStateModule, 0, len(cfg.Modules))
-	for _, m := range cfg.Modules {
+	// Only what this host's OS selects, so a reset removes what was installed here.
+	modules, _ := p.modulesFor(h)
+	// A module the package dropped, one this host no longer selects, or one whose priority moved.
+	p.removeSELinuxModules(ctx, h, staleSELinuxModules(state.Modules, modules))
+	state.Modules = make([]selinuxStateModule, 0, len(modules))
+	for _, m := range modules {
+		name, err := m.FileName()
+		if err != nil {
+			return err
+		}
+		digest, err := selinuxModuleDigest(m)
+		if err != nil {
+			return err
+		}
 		state.Modules = append(state.Modules, selinuxStateModule{
 			Name:     m.Name,
 			Priority: selinuxModulePriority(m),
+			File:     name,
+			Digest:   digest,
 		})
 	}
 
+	// Not forced: -F would strip the MCS categories of live data, so a customizable type stays on existing files.
+	p.removeSELinuxFileContexts(ctx, h, staleSELinuxFileContexts(state.FileContexts, cfg.FileContexts), "-R")
 	state.FileContexts = make([]selinuxStateFileContext, 0, len(cfg.FileContexts))
 	for _, fc := range cfg.FileContexts {
 		state.FileContexts = append(state.FileContexts, selinuxStateFileContext{
@@ -424,7 +574,50 @@ func selinuxFcontextCommand(op string, fc distro.SELinuxFileContext) string {
 	)
 }
 
-// selinuxModulePath is where the CIL source for name lives on the host.
+// straySELinuxModules is the modules an install added that no selected entry is named for.
+func straySELinuxModules(before, after map[string]bool, selected []distro.SELinuxModule) []string {
+	var strays []string
+	for _, name := range slices.Sorted(maps.Keys(after)) {
+		if !before[name] && !slices.ContainsFunc(selected, func(m distro.SELinuxModule) bool { return m.Name == name }) {
+			strays = append(strays, name)
+		}
+	}
+	return strays
+}
+
+// staleSELinuxModules is the recorded modules the host no longer selects at the priority they were installed with.
+func staleSELinuxModules(recorded []selinuxStateModule, selected []distro.SELinuxModule) []selinuxStateModule {
+	return slices.DeleteFunc(slices.Clone(recorded), func(r selinuxStateModule) bool {
+		return slices.ContainsFunc(selected, func(m distro.SELinuxModule) bool {
+			return m.Name == r.Name && selinuxModulePriority(m) == r.Priority
+		})
+	})
+}
+
+// staleSELinuxFileContexts is the recorded mappings the package no longer declares; a changed type is modified in place.
+func staleSELinuxFileContexts(recorded []selinuxStateFileContext, declared []distro.SELinuxFileContext) []selinuxStateFileContext {
+	return slices.DeleteFunc(slices.Clone(recorded), func(r selinuxStateFileContext) bool {
+		return slices.ContainsFunc(declared, func(fc distro.SELinuxFileContext) bool {
+			return fc.Path == r.Path && selinuxFileType(fc) == r.FileType
+		})
+	})
+}
+
+// selinuxModuleDigest is the sha256 of what m installs: its inline CIL, or its staged file.
+func selinuxModuleDigest(m distro.SELinuxModule) (string, error) {
+	if m.Source == "" {
+		sum := sha256.Sum256([]byte(m.CIL))
+		return hex.EncodeToString(sum[:]), nil
+	}
+	f, err := os.Open(m.LocalPath)
+	if err != nil {
+		return "", fmt.Errorf("selinux module %q is not in the package: %w", m.Name, err)
+	}
+	defer f.Close() //nolint:errcheck
+	return helpers.GetSHA256Hash(f)
+}
+
+// selinuxModulePath is where an inline module's CIL lives on the host, and where a record without a file name points.
 func selinuxModulePath(name string) string {
 	return filepath.Join(SELinuxPolicyDir, name+".cil")
 }

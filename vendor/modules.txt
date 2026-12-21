@@ -200,7 +200,7 @@ github.com/cloudflare/circl/sign/slhdsa
 github.com/cloudflare/circl/simd/keccakf1600
 github.com/cloudflare/circl/xof
 github.com/cloudflare/circl/xof/k12
-# github.com/colonel-byte/cargoship v0.47.4
+# github.com/colonel-byte/cargoship v0.48.0
 ## explicit; go 1.27.4
 github.com/colonel-byte/cargoship/api
 github.com/colonel-byte/cargoship/api/colonel-byte.dev/v1alpha1
@@ -909,6 +909,9 @@ github.com/opencontainers/image-spec/specs-go/v1
 ## explicit; go 1.26.0
 github.com/oras-project/oras-go/v3
 github.com/oras-project/oras-go/v3/content
+github.com/oras-project/oras-go/v3/content/cache
+github.com/oras-project/oras-go/v3/content/file
+github.com/oras-project/oras-go/v3/content/memory
 github.com/oras-project/oras-go/v3/content/oci
 github.com/oras-project/oras-go/v3/errdef
 github.com/oras-project/oras-go/v3/internal/authtype
@@ -918,6 +921,7 @@ github.com/oras-project/oras-go/v3/internal/descriptor
 github.com/oras-project/oras-go/v3/internal/docker
 github.com/oras-project/oras-go/v3/internal/fs/tarfs
 github.com/oras-project/oras-go/v3/internal/graph
+github.com/oras-project/oras-go/v3/internal/httputil
 github.com/oras-project/oras-go/v3/internal/ioutil
 github.com/oras-project/oras-go/v3/internal/manifestutil
 github.com/oras-project/oras-go/v3/internal/platform
@@ -927,6 +931,7 @@ github.com/oras-project/oras-go/v3/internal/spec
 github.com/oras-project/oras-go/v3/internal/status
 github.com/oras-project/oras-go/v3/internal/syncutil
 github.com/oras-project/oras-go/v3/registry
+github.com/oras-project/oras-go/v3/registry/remote
 github.com/oras-project/oras-go/v3/registry/remote/auth
 github.com/oras-project/oras-go/v3/registry/remote/credentials
 github.com/oras-project/oras-go/v3/registry/remote/credentials/internal/executer
@@ -937,6 +942,7 @@ github.com/oras-project/oras-go/v3/registry/remote/internal/configpaths
 github.com/oras-project/oras-go/v3/registry/remote/internal/errutil
 github.com/oras-project/oras-go/v3/registry/remote/internal/ioutil
 github.com/oras-project/oras-go/v3/registry/remote/internal/urlutil
+github.com/oras-project/oras-go/v3/registry/remote/policy
 github.com/oras-project/oras-go/v3/registry/remote/properties
 github.com/oras-project/oras-go/v3/registry/remote/retry
 # github.com/otiai10/copy v1.14.1
@@ -1270,8 +1276,10 @@ github.com/zarf-dev/zarf/src/pkg/archive
 github.com/zarf-dev/zarf/src/pkg/helpers
 github.com/zarf-dev/zarf/src/pkg/logger
 github.com/zarf-dev/zarf/src/pkg/message
-github.com/zarf-dev/zarf/src/pkg/oci
-github.com/zarf-dev/zarf/src/pkg/oci/cache
+github.com/zarf-dev/zarf/src/pkg/oci/ref
+github.com/zarf-dev/zarf/src/pkg/oci/spec
+github.com/zarf-dev/zarf/src/pkg/oci/v2
+github.com/zarf-dev/zarf/src/pkg/oci/v2/cache
 github.com/zarf-dev/zarf/src/pkg/ocischeme
 github.com/zarf-dev/zarf/src/pkg/packager/filters
 github.com/zarf-dev/zarf/src/pkg/pki
@@ -2078,35 +2086,24 @@ k8s.io/utils/trace
 ## explicit; go 1.26.0
 oras.land/oras-go/v2
 oras.land/oras-go/v2/content
-oras.land/oras-go/v2/content/file
-oras.land/oras-go/v2/content/memory
-oras.land/oras-go/v2/content/oci
 oras.land/oras-go/v2/errdef
 oras.land/oras-go/v2/internal/cas
 oras.land/oras-go/v2/internal/container/set
 oras.land/oras-go/v2/internal/copyutil
 oras.land/oras-go/v2/internal/descriptor
 oras.land/oras-go/v2/internal/docker
-oras.land/oras-go/v2/internal/fs/tarfs
-oras.land/oras-go/v2/internal/graph
 oras.land/oras-go/v2/internal/httputil
 oras.land/oras-go/v2/internal/interfaces
 oras.land/oras-go/v2/internal/ioutil
 oras.land/oras-go/v2/internal/manifestutil
 oras.land/oras-go/v2/internal/platform
 oras.land/oras-go/v2/internal/registryutil
-oras.land/oras-go/v2/internal/resolver
 oras.land/oras-go/v2/internal/spec
 oras.land/oras-go/v2/internal/status
 oras.land/oras-go/v2/internal/syncutil
 oras.land/oras-go/v2/registry
 oras.land/oras-go/v2/registry/remote
 oras.land/oras-go/v2/registry/remote/auth
-oras.land/oras-go/v2/registry/remote/credentials
-oras.land/oras-go/v2/registry/remote/credentials/internal/config
-oras.land/oras-go/v2/registry/remote/credentials/internal/executer
-oras.land/oras-go/v2/registry/remote/credentials/internal/ioutil
-oras.land/oras-go/v2/registry/remote/credentials/trace
 oras.land/oras-go/v2/registry/remote/errcode
 oras.land/oras-go/v2/registry/remote/internal/errutil
 oras.land/oras-go/v2/registry/remote/retry

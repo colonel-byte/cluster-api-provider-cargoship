@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"github.com/colonel-byte/cargoship/api"
+	apiv1 "github.com/colonel-byte/cargoship/api/colonel-byte.dev/v1alpha1"
 	v1alpha1 "github.com/colonel-byte/cargoship/api/colonel-byte.dev/v1alpha1/distro"
 	"github.com/colonel-byte/cargoship/config"
 	"github.com/colonel-byte/cargoship/internal/cfg"
@@ -172,11 +173,23 @@ func validateDistro(ctx context.Context, dis v1alpha1.Distro, declared api.Arche
 		return fmt.Errorf("%s: %w", path, err)
 	}
 
-	// The schema bounds these too, but nothing on this path applies the schema -- only
-	// `cargoship validate` and an editor do -- so without this a package builds happily and
-	// fails at the registry on the far side of the gap.
+	// The schema bounds these too, and DistroDefinition applies it before this runs. Kept
+	// because the bound is what stops a package building happily and failing at the registry
+	// on the far side of the gap, and that should not rest on the schema's wording alone.
 	if err := v1alpha1.ValidateReferenceLengths(dis.Metadata.Name, dis.Metadata.Version); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
+	}
+
+	if err := dis.Spec.Config.OS.SELinux.Validate(); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+
+	for _, f := range dis.Spec.Config.OS.Files {
+		for _, link := range f.Symlinks {
+			if err := apiv1.ValidateSymlink(link, f.Target); err != nil {
+				return fmt.Errorf("%s: %w", path, err)
+			}
+		}
 	}
 
 	for _, fc := range dis.Spec.Config.OS.SELinux.FileContexts {

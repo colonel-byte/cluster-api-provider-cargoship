@@ -239,6 +239,8 @@ type HostMetadata struct {
 	Arch string
 	// BinaryTempFile lists temporary paths on the host cargoship uses to stage the engine binary during install.
 	BinaryTempFile []string
+	// CreatedDirs lists the topmost directory of each chain cargoship created on this host during the current run, so they can be relabeled on an SELinux host.
+	CreatedDirs []string
 	// DistroVersion is the version of the distro engine detected on the host.
 	DistroVersion string
 	// EngineUploaded indicates whether cargoship has already uploaded the distro engine binary to the host.
@@ -261,6 +263,8 @@ type HostMetadata struct {
 	NeedsUpgrade bool
 	// NewConfig is the engine configuration cargoship will write to the host.
 	NewConfig string
+	// OSID is the ID the host's os-release reported, before DetectOS fell back to an ID_LIKE word.
+	OSID string
 	// Ready indicates whether the distro service is up and running.
 	Ready bool
 	// UploadedFiles lists "category\tpath" entries cargoship uploaded to this host during the
