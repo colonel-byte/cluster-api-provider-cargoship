@@ -39,13 +39,13 @@ import (
 	"github.com/opencontainers/go-digest"
 	"github.com/opencontainers/image-spec/specs-go"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
+	orasRemote "github.com/oras-project/oras-go/v3/registry/remote"
+	"github.com/oras-project/oras-go/v3/registry/remote/auth"
+	"github.com/oras-project/oras-go/v3/registry/remote/properties"
 	zconfig "github.com/zarf-dev/zarf/src/config"
 	"github.com/zarf-dev/zarf/src/pkg/logger"
 	"github.com/zarf-dev/zarf/src/pkg/transform"
 	"github.com/zarf-dev/zarf/src/types"
-	"oras.land/oras-go/v2/registry"
-	orasRemote "oras.land/oras-go/v2/registry/remote"
-	"oras.land/oras-go/v2/registry/remote/auth"
 )
 
 // MirrorOptions are the optional parameters to Mirror.
@@ -170,7 +170,7 @@ func Mirror(ctx context.Context, l *layout.DistroLayout, target string, opts Mir
 // target speaks plain HTTP.
 func registryClient(ctx context.Context, target string, opts MirrorOptions) (*auth.Client, bool, error) {
 	host, _, _ := strings.Cut(target, "/")
-	if err := (registry.Reference{Registry: host}).ValidateRegistry(); err != nil {
+	if err := (properties.Reference{Registry: host}).ValidateRegistry(); err != nil {
 		return nil, false, fmt.Errorf("invalid target registry %q: %w", target, err)
 	}
 
@@ -248,6 +248,7 @@ func mirrorFiles(ctx context.Context, l *layout.DistroLayout, target string, cli
 		// instead of the internet. A chart is not uploaded to a host, but it is fetched at
 		// build time, which is the half a mirror serves.
 		{dir: config.ChartsDir, files: distroapi.ChartFiles(l.Distro.Spec.Config.Charts)},
+		{dir: config.SELinuxDir, files: distroapi.SELinuxModuleFiles(l.Distro.Spec.Config.OS.SELinux.Modules)},
 	} {
 		for i, f := range set.files {
 			if f == nil {
@@ -286,7 +287,7 @@ func pushFile(ctx context.Context, staged, source, target string, client *auth.C
 	if err != nil {
 		return err
 	}
-	parsed, err := registry.ParseReference(ref)
+	parsed, err := properties.NewReference(ref)
 	if err != nil {
 		return fmt.Errorf("invalid destination reference %q: %w", ref, err)
 	}
@@ -308,7 +309,10 @@ func pushFile(ctx context.Context, staged, source, target string, client *auth.C
 	// An empty JSON object is what hauler's own file config amounts to for this purpose: the
 	// config media type is what classifies the artifact, and everything a reader needs is in
 	// the layer title and the annotation.
-	repo := &orasRemote.Repository{Reference: parsed, PlainHTTP: plainHTTP, Client: client}
+	repo, err := images.NewRepository(parsed, client, plainHTTP)
+	if err != nil {
+		return err
+	}
 	return pushArtifact(ctx, repo, artifact{
 		ref:             ref,
 		configMediaType: haulerstore.MediaTypeFileConfigHTTP,
