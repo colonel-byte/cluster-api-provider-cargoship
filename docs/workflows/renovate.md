@@ -4,6 +4,8 @@ Source: [`renovate.yaml`](https://github.com/colonel-byte/cluster-api-provider-c
 
 This repository runs Renovate self-hosted rather than through the hosted app: the job mints an installation token from the same GitHub App release-please uses and runs `renovatebot/github-action` against this repository only, reading [`renovate.json5`](https://github.com/colonel-byte/cluster-api-provider-cargoship/blob/main/.github/renovate.json5). The cron is the whole schedule - Renovate only looks at the repository when the workflow fires.
 
+Go pseudo-versions are left alone: `digest` updates are disabled for `gomod`, because each one is a jump to an arbitrary upstream commit with no release behind it. `go mod tidy` still raises a pseudo-version when another module requires a newer one, and a tagged release is still offered.
+
 Three things in the workflow are load-bearing:
 
 - The **package cache** under `/tmp/renovate/cache` is what makes an hourly cadence affordable; an uncached run re-resolves every module in the vendored tree. The repository cache stays disabled, because restoring stale pull request state makes Renovate abort with "Repository has changed during renovation".
