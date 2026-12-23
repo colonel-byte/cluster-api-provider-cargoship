@@ -266,6 +266,14 @@
       groupName: "containers",
       groupSlug: "containers",
     },
+    // A Go pseudo-version has no release behind it, so a `digest` update is a jump to an
+    // arbitrary upstream commit. `go mod tidy` still raises each pseudo-version as far as
+    // another module requires, and a module that later tags a release is still offered.
+    {
+      matchManagers: ["gomod"],
+      matchUpdateTypes: ["digest"],
+      enabled: false,
+    },
     // cargoship is consumed as a library and its version is chosen deliberately: a bump has
     // to be checked against what pkg/converge calls, and the provider's own release notes
     // should say which cargoship it carries. An automated bump would make that invisible.
