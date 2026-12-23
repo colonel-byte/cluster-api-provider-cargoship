@@ -123,7 +123,6 @@ require (
 	github.com/google/go-cmp v0.7.0 // indirect
 	github.com/google/go-containerregistry v0.22.1 // indirect
 	github.com/google/uuid v1.6.0 // indirect
-	github.com/googleapis/gax-go/v2 v2.27.1 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.35.0 // indirect
 	github.com/hashicorp/go-uuid v1.0.4 // indirect
 	github.com/hashicorp/golang-lru/v2 v2.0.7 // indirect
@@ -189,7 +188,7 @@ require (
 	github.com/sigstore/cosign/v3 v3.1.7 // indirect
 	github.com/sigstore/protobuf-specs v0.5.3-0.20261214072624-7b8eb99c5bab // indirect
 	github.com/sigstore/rekor v1.6.6 // indirect
-	github.com/sigstore/rekor-tiles/v2 v2.4.11 // indirect
+	github.com/sigstore/rekor-tiles/v2 v2.4.12 // indirect
 	github.com/sigstore/sigstore v1.11.4 // indirect
 	github.com/sigstore/sigstore-go v1.4.2 // indirect
 	github.com/sigstore/timestamp-authority/v2 v2.2.2 // indirect
