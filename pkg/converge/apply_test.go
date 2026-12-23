@@ -15,11 +15,14 @@
 package converge
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 
+	distrov1 "github.com/colonel-byte/cargoship/api/colonel-byte.dev/v1alpha1/distro"
 	"github.com/colonel-byte/cargoship/config"
+	"github.com/colonel-byte/cargoship/pkg/phase"
 )
 
 // TestWriteSignatureKey covers the two things the apply depends on: the key cargoship reads back
@@ -54,5 +57,80 @@ func TestWriteSignatureKey(t *testing.T) {
 	remove()
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Errorf("the key file is still there after the cleanup: %v", err)
+	}
+}
+
+func TestCheckK3SDatastore(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		distro      string
+		engine      map[string]any
+		replicas    int
+		initialized bool
+		want        error
+	}{
+		{
+			name:     "new k3s cluster with several controllers and no datastore",
+			distro:   "k3s",
+			replicas: 3,
+			want:     phase.ErrK3SNeedsClusterDatastore,
+		},
+		{
+			name:     "cluster-init set to false",
+			distro:   "k3s",
+			engine:   map[string]any{"cluster-init": false},
+			replicas: 3,
+			want:     phase.ErrK3SNeedsClusterDatastore,
+		},
+		{
+			name:     "embedded etcd",
+			distro:   "k3s",
+			engine:   map[string]any{"cluster-init": true},
+			replicas: 3,
+		},
+		{
+			name:     "external datastore",
+			distro:   "k3s",
+			engine:   map[string]any{"datastore-endpoint": "postgres://db.example/k3s"},
+			replicas: 3,
+		},
+		{
+			name:     "single controller",
+			distro:   "k3s",
+			replicas: 1,
+		},
+		{
+			name:        "already initialized",
+			distro:      "k3s",
+			replicas:    3,
+			initialized: true,
+		},
+		{
+			name:     "rke2 always runs etcd",
+			distro:   "rke2",
+			replicas: 3,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			d := &distrov1.Distro{}
+			d.Spec.Type = tt.distro
+			d.Spec.Config.Engine = map[string]any{config.EngineConfig: tt.engine}
+			// Dup turns the nested plain maps into dig's own type, as ApplyValues does.
+			d.Spec.Config.Engine = d.Spec.Config.Engine.Dup()
+
+			err := checkK3SDatastore(d, Options{
+				ControlPlaneReplicas:    tt.replicas,
+				ControlPlaneInitialized: tt.initialized,
+			})
+			if !errors.Is(err, tt.want) {
+				t.Errorf("checkK3SDatastore() = %v, want %v", err, tt.want)
+			}
+		})
 	}
 }

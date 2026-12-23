@@ -409,6 +409,9 @@ func TestReconcileConvergesTheSurvivorsBeforeReleasingThePreTerminateHook(t *tes
 	if f.converge.options(t).AllowUnmanagedNodes {
 		t.Fatal("AllowUnmanagedNodes = true on an ordinary converge, want false")
 	}
+	if opts := f.converge.options(t); opts.ControlPlaneReplicas != 2 || opts.ControlPlaneInitialized {
+		t.Fatalf("first converge got replicas %d, initialized %t, want 2, false", opts.ControlPlaneReplicas, opts.ControlPlaneInitialized)
+	}
 
 	f.setReplicas(t, 1)
 	f.reconcile(t)
@@ -424,6 +427,9 @@ func TestReconcileConvergesTheSurvivorsBeforeReleasingThePreTerminateHook(t *tes
 	hosts := f.converge.last(t)
 	if len(hosts) != 1 || hosts[0] != addressOf(t, surviving) {
 		t.Fatalf("the scale-down converge saw %v, want only the surviving host %s", hosts, addressOf(t, surviving))
+	}
+	if !f.converge.options(t).ControlPlaneInitialized {
+		t.Fatal("ControlPlaneInitialized = false after a successful converge, want true")
 	}
 	if !f.converge.options(t).AllowUnmanagedNodes {
 		t.Fatal("AllowUnmanagedNodes = false while a machine is deleting, want true")

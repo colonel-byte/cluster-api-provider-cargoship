@@ -22,11 +22,14 @@ import (
 	"path/filepath"
 	"time"
 
+	distrov1 "github.com/colonel-byte/cargoship/api/colonel-byte.dev/v1alpha1/distro"
 	"github.com/colonel-byte/cargoship/config"
 	"github.com/colonel-byte/cargoship/pkg/action"
 	"github.com/colonel-byte/cargoship/pkg/distro"
 	pkglayout "github.com/colonel-byte/cargoship/pkg/packager/layout"
+	"github.com/colonel-byte/cargoship/pkg/phase"
 	"github.com/colonel-byte/cargoship/pkg/signing"
+	"github.com/colonel-byte/cargoship/types/distrocfg"
 	"github.com/zarf-dev/zarf/src/pkg/logger"
 
 	"github.com/colonel-byte/cluster-api-provider-cargoship/pkg/dockerconfig"
@@ -72,6 +75,10 @@ type Options struct {
 	// firewall rules drop them, while Cluster API keeps the Node object alive until after the
 	// pre-terminate hook is released and the infrastructure is deleted.
 	AllowUnmanagedNodes bool
+	// ControlPlaneReplicas is how many controllers were asked for, not how many are reachable now.
+	ControlPlaneReplicas int
+	// ControlPlaneInitialized says an earlier converge already brought the control plane up.
+	ControlPlaneInitialized bool
 	// Timeout bounds the retry loops inside each phase. Zero takes cargoship's own default.
 	Timeout time.Duration
 }
@@ -196,6 +203,11 @@ func Apply(ctx context.Context, inv *Inventory, opts Options) (*Run, error) {
 		return nil, fmt.Errorf("unable to build the phase manager: %w", err)
 	}
 
+	// After NewManager, because that is what applies the cluster's values to the engine config.
+	if err := checkK3SDatastore(&layout.Distro, opts); err != nil {
+		return nil, err
+	}
+
 	apply, err := action.NewApply(action.ApplyOptions{
 		Manager:          manager,
 		AllowDowngrade:   opts.AllowDowngrade,
@@ -238,6 +250,22 @@ func Apply(ctx context.Context, inv *Inventory, opts Options) (*Run, error) {
 	run.State = StateSucceeded
 	run.KubeConfig = kubeconfig
 	return run, nil
+}
+
+// checkK3SDatastore refuses a new multi-controller k3s cluster with no shared datastore.
+//
+// Cargoship checks this too, but against the controllers in the inventory: when only the first
+// machine has an address it passes, and that machine comes up on SQLite, which no other can join.
+// An initialized control plane is left to cargoship, which can look for etcd on the host.
+func checkK3SDatastore(d *distrov1.Distro, opts Options) error {
+	if d.Spec.Type != distrocfg.DistroK3S || opts.ControlPlaneReplicas < 2 || opts.ControlPlaneInitialized {
+		return nil
+	}
+	engine := &d.Spec.Config.Engine
+	if engine.Dig(config.EngineConfig, "cluster-init") == true || engine.DigString(config.EngineConfig, "datastore-endpoint") != "" {
+		return nil
+	}
+	return phase.ErrK3SNeedsClusterDatastore
 }
 
 // writeSignatureKey puts the public key where cargoship can read it, and returns the function that
