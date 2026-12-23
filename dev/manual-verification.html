@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-4df76b0e.js";
+            window.path_to_searchindex_js = "../searchindex-931b032c.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-8d058433.js"></script>
@@ -209,23 +209,13 @@ kubectl delete pod -n capi-system -l cluster.x-k8s.io/provider=cluster-api
 </code></pre>
 <p>The deployment’s <code>imagePullPolicy</code> is <code>IfNotPresent</code>, so the imported image is used.</p>
 <h2 id="installing-a-build-of-your-branch"><a class="header" href="#installing-a-build-of-your-branch">Installing a build of your branch</a></h2>
-<p>The released Zarf package carries released images, so a branch needs its own. Build the images, then point a throwaway edit of <code>zarf.yaml</code> at the local daemon:</p>
-<pre><code class="language-sh">make docker-build TAG=0.3.0-dev
+<p>The released Zarf package carries released images, so a branch needs its own. <code>make zarf-package-dev</code> builds both controller images from the tree, and then a package that carries them:</p>
+<pre><code class="language-sh">make zarf-package-dev
+zarf package deploy out/zarf-package-cluster-api-provider-cargoship-amd64-&lt;version&gt;-dev.tar.zst --confirm
 </code></pre>
-<pre><code class="language-yaml"># zarf.yaml, uncommitted: the version and both image tags, plus one line per image
-metadata:
-  version: 0.3.0-dev
-components:
-  - name: bootstrap-provider
-    images:
-      - name: ghcr.io/colonel-byte/cluster-api-cargoship-bootstrap-controller:0.3.0-dev
-        source: daemon
-</code></pre>
-<p><code>source: daemon</code> is the part worth knowing: without it <code>zarf package create</code> resolves every image against a registry and fails with <code>not found</code> before any fallback. With it the images come out of the local Docker daemon.</p>
-<pre><code class="language-sh">make zarf-package
-zarf package deploy out/zarf-package-cluster-api-provider-cargoship-amd64-0.3.0-dev.tar.zst --confirm
-</code></pre>
-<p>Restore <code>zarf.yaml</code> and both <code>config/manager/kustomization.yaml</code> files afterwards - <code>make release-manifests</code> rewrites the latter through <code>kustomize edit set image</code>.</p>
+<p>The version is the one <code>zarf.yaml</code> pins with <code>-dev</code> appended, or <code>DEV_VERSION</code> if that is set. Nothing is pushed and no registry is involved: the package is created from a copy of <code>zarf.yaml</code> under <code>out/zarf-dev/</code>, in which both controller images carry the dev tag and <code>source: daemon</code>. That key is the part worth knowing - without it <code>zarf package create</code> resolves every image against a registry and fails with <code>not found</code> before any fallback. With it the images come out of the local Docker daemon, so the build needs <code>docker</code>.</p>
+<p>Two limits. The images are <code>linux/amd64</code>, which is all <code>make docker-build</code> builds. And the <code>rancher-turtle-artifacts</code> component still carries the published <code>ghcr.io/colonel-byte/turtle/cargoship</code> artifact, which is the one thing in the package that is not built from the tree.</p>
+<p>The target runs <code>git restore</code> on both <code>config/manager/kustomization.yaml</code> files, because <code>make release-manifests</code> rewrites the image tag in them through <code>kustomize edit set image</code>. That also discards any uncommitted edit of your own in those two files, so commit or stash one first.</p>
 <p>To check the air-gapped path actually happened, read the image off the running pod rather than the deployment: Zarf’s webhook rewrote it, so a pod serving from <code>127.0.0.1:5000/...</code> is the proof.</p>
 <pre><code class="language-sh">kubectl get pod -n cacpc-system -o jsonpath='{.items[0].spec.containers[0].image}'
 </code></pre>
