@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-d1486699.js";
+            window.path_to_searchindex_js = "../searchindex-4df76b0e.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-8d058433.js"></script>
@@ -185,6 +185,7 @@
                         <h1 id="renovate"><a class="header" href="#renovate">Renovate</a></h1>
 <p>Source: <a href="https://github.com/colonel-byte/cluster-api-provider-cargoship/blob/main/.github/workflows/renovate.yaml"><code>renovate.yaml</code></a>. Runs hourly on a cron, on a manual dispatch with a log level and a dry-run toggle, and when the Renovate config itself lands on <code>main</code>.</p>
 <p>This repository runs Renovate self-hosted rather than through the hosted app: the job mints an installation token from the same GitHub App release-please uses and runs <code>renovatebot/github-action</code> against this repository only, reading <a href="https://github.com/colonel-byte/cluster-api-provider-cargoship/blob/main/.github/renovate.json5"><code>renovate.json5</code></a>. The cron is the whole schedule - Renovate only looks at the repository when the workflow fires.</p>
+<p>Go pseudo-versions are left alone: <code>digest</code> updates are disabled for <code>gomod</code>, because each one is a jump to an arbitrary upstream commit with no release behind it. <code>go mod tidy</code> still raises a pseudo-version when another module requires a newer one, and a tagged release is still offered.</p>
 <p>Three things in the workflow are load-bearing:</p>
 <ul>
 <li>The <strong>package cache</strong> under <code>/tmp/renovate/cache</code> is what makes an hourly cadence affordable; an uncached run re-resolves every module in the vendored tree. The repository cache stays disabled, because restoring stale pull request state makes Renovate abort with “Repository has changed during renovation”.</li>
