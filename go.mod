@@ -3,7 +3,7 @@ module github.com/colonel-byte/cluster-api-provider-cargoship
 go 1.27.5
 
 require (
-	github.com/colonel-byte/cargoship v0.48.0
+	github.com/colonel-byte/cargoship v0.49.2
 	github.com/k0sproject/rig/v2 v2.4.1
 	github.com/magefile/mage v1.17.2
 	github.com/opencontainers/image-spec v1.1.1
@@ -202,7 +202,7 @@ require (
 	github.com/spf13/pflag v1.1.0 // indirect
 	github.com/stangelandcl/ppmd v0.1.1 // indirect
 	github.com/syndtr/goleveldb v1.0.1-0.20220721030215-126854af5e6d // indirect
-	github.com/theupdateframework/go-tuf v0.7.1 // indirect
+	github.com/theupdateframework/go-tuf v0.7.2 // indirect
 	github.com/theupdateframework/go-tuf/v2 v2.6.0 // indirect
 	github.com/transparency-dev/formats v0.1.1 // indirect
 	github.com/transparency-dev/merkle v0.0.2 // indirect
