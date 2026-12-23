@@ -208,8 +208,8 @@ github.com/cloudflare/circl v1.6.5 h1:O64F26HEqNhznd/hrC5KZXVKYuKM2rx4deZDTc4ihQ
 github.com/cloudflare/circl v1.6.5/go.mod h1:h5LNyxAc5nTue9DS5jT+48en2PSDYt3zdGnz5OstK6c=
 github.com/codahale/rfc6979 v0.0.0-20141003034818-6a90f24967eb h1:EDmT6Q9Zs+SbUoc7Ik9EfrFqcylYqgPZ9ANSbTAntnE=
 github.com/codahale/rfc6979 v0.0.0-20141003034818-6a90f24967eb/go.mod h1:ZjrT6AXHbDs86ZSdt/osfBi5qfexBrKUdONk989Wnk4=
-github.com/colonel-byte/cargoship v0.48.0 h1:bu8Glh4TohXV1FEUMkBoCpkLqJ0/OY/K0m6lXuG8ieE=
-github.com/colonel-byte/cargoship v0.48.0/go.mod h1:ROrgJdjVTmSONqvlEsQW5RU8uFLuapR4lRqOEYZFP+k=
+github.com/colonel-byte/cargoship v0.49.3 h1:GAxhNnDNcxwOisOwEEJMKIdFQS2084FHmR++3aEhRPc=
+github.com/colonel-byte/cargoship v0.49.3/go.mod h1:8Vo5W87CY0MoKo8ks8hNrbK8IfRC052tAlOWFJ9uAr8=
 github.com/common-nighthawk/go-figure v0.0.0-20210622060536-734e95fb86be h1:J5BL2kskAlV9ckgEsNQXscjIaLiOYiZ75d4e94E6dcQ=
 github.com/common-nighthawk/go-figure v0.0.0-20210622060536-734e95fb86be/go.mod h1:mk5IQ+Y0ZeO87b858TlA645sVcEcbiX6YqP98kt+7+w=
 github.com/containerd/console v1.0.5 h1:R0ymNeydRqH2DmakFNdmjR2k0t7UPuiOV/N/27/qqsc=
@@ -679,8 +679,8 @@ github.com/shopspring/decimal v1.6.0 h1:DcTwjCj4tJPLuGZYsR9W0hyX9pQwMIkdo26Ig1T9
 github.com/shopspring/decimal v1.6.0/go.mod h1:gawqmDU56v4yIKSwfBSFip1HdCCXN8/+DMd9qYNcwME=
 github.com/sigstore/cosign/v3 v3.1.7 h1:8ADJ2fMMD4cDu3rpy6jHtVEJ8aRIazfD636ySBTU5kc=
 github.com/sigstore/cosign/v3 v3.1.7/go.mod h1:vQQFVLT0k6J5yzPBmrQ5hn7r10jMpRwMUeKhTUkdGCg=
-github.com/sigstore/protobuf-specs v0.5.3-0.20261214072624-7b8eb99c5bab h1:PrA9rhHTDXzOtvV5NPjqVanXMBCrRW1QUCRY8OD7T0I=
-github.com/sigstore/protobuf-specs v0.5.3-0.20261214072624-7b8eb99c5bab/go.mod h1:1QTwiRx4i1dbHGub43GV+0G/Y1rZdlyJDxPmJ+6RUOk=
+github.com/sigstore/protobuf-specs v0.5.3-0.20261223205345-fd8255b00789 h1:HrnlqQRlgyDwCkcFdiDQdn6l9hiQGzE7EHTrlUtLM5o=
+github.com/sigstore/protobuf-specs v0.5.3-0.20261223205345-fd8255b00789/go.mod h1:1QTwiRx4i1dbHGub43GV+0G/Y1rZdlyJDxPmJ+6RUOk=
 github.com/sigstore/rekor v1.6.6 h1:BUfbylFdpG9AKAMTwKAYy5jiSzR5iLXOZsykEi394DQ=
 github.com/sigstore/rekor v1.6.6/go.mod h1:G7kFmo5EXhy2BNzA8q+kzuXwKI6g+Hn8cKm2Xcb9WXY=
 github.com/sigstore/rekor-tiles/v2 v2.4.12 h1:3wbWng+4AulWATqFmCn3OWF2qbmZxtsBg+/ywwNBBDs=
@@ -743,8 +743,8 @@ github.com/syndtr/goleveldb v1.0.1-0.20220721030215-126854af5e6d h1:vfofYNRScrDd
 github.com/syndtr/goleveldb v1.0.1-0.20220721030215-126854af5e6d/go.mod h1:RRCYJbIwD5jmqPI9XoAFR0OcDxqUctll6zUj/+B4S48=
 github.com/thales-e-security/pool v0.0.2 h1:RAPs4q2EbWsTit6tpzuvTFlgFRJ3S8Evf5gtvVDbmPg=
 github.com/thales-e-security/pool v0.0.2/go.mod h1:qtpMm2+thHtqhLzTwgDBj/OuNnMpupY8mv0Phz0gjhU=
-github.com/theupdateframework/go-tuf v0.7.1 h1:Aog4aeC0kMpZno/N16uSGP0yrJHB4ZH1uGuiICj7fQU=
-github.com/theupdateframework/go-tuf v0.7.1/go.mod h1:qp61mIYjcpISwN32wWs+mxc5F3TrtVMzFe/yap5grY8=
+github.com/theupdateframework/go-tuf v0.7.2 h1:cTqdMEmFL5XkJR2IFCvRgomYQhrbKW8L68GXyhmH2ng=
+github.com/theupdateframework/go-tuf v0.7.2/go.mod h1:qp61mIYjcpISwN32wWs+mxc5F3TrtVMzFe/yap5grY8=
 github.com/theupdateframework/go-tuf/v2 v2.6.0 h1:HgItE9Zix8C4W5s9yHLqX7IcEvnfFcbfDPEcqt7ylH4=
 github.com/theupdateframework/go-tuf/v2 v2.6.0/go.mod h1:trDxSoaXyN3mP0vrWMCQ12KS+y3pcB+wwQ93fRNluIw=
 github.com/tink-crypto/tink-go-awskms/v3 v3.0.0 h1:XSohRhCkXAVI0iaCnWB/GS05TEmpnKurQmzaY1jzt3Y=

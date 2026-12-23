@@ -391,22 +391,26 @@ func (r *CargoshipControlPlaneReconciler) reconcileNormal(
 	}
 
 	allowUnmanaged := hasDeletingMachines(machines)
+	replicas := int(ptr.Deref(cp.Spec.Replicas, 1))
+	initialized := ptr.Deref(cp.Status.Initialization.ControlPlaneInitialized, false)
 	key := client.ObjectKeyFromObject(cp).String()
 	run := r.Runner.Start(ctx, key, fingerprint, func(runCtx context.Context) (*converge.Run, error) {
 		return r.Converge(runCtx, inv, converge.Options{
-			Source:                source,
-			Architecture:          cp.Spec.Distro.Arch,
-			CABundle:              caBundle,
-			SignatureKey:          signatureKey,
-			InsecureSkipTLSVerify: cp.Spec.Distro.InsecureSkipTLSVerify,
-			Concurrency:           int(cp.Spec.Apply.Concurrency),
-			WorkerConcurrent:      cp.Spec.Apply.WorkerConcurrent,
-			ModifyHosts:           cp.Spec.Apply.ModifyHosts,
-			ModifyFirewall:        cp.Spec.Apply.ModifyFirewall,
-			LabelNodes:            cp.Spec.Apply.LabelNodes,
-			AllowDowngrade:        cp.Spec.Apply.AllowDowngrade,
-			AllowUnmanagedNodes:   allowUnmanaged,
-			Timeout:               time.Duration(cp.Spec.Apply.TimeoutSeconds) * time.Second,
+			Source:                  source,
+			Architecture:            cp.Spec.Distro.Arch,
+			CABundle:                caBundle,
+			SignatureKey:            signatureKey,
+			InsecureSkipTLSVerify:   cp.Spec.Distro.InsecureSkipTLSVerify,
+			Concurrency:             int(cp.Spec.Apply.Concurrency),
+			WorkerConcurrent:        cp.Spec.Apply.WorkerConcurrent,
+			ModifyHosts:             cp.Spec.Apply.ModifyHosts,
+			ModifyFirewall:          cp.Spec.Apply.ModifyFirewall,
+			LabelNodes:              cp.Spec.Apply.LabelNodes,
+			AllowDowngrade:          cp.Spec.Apply.AllowDowngrade,
+			AllowUnmanagedNodes:     allowUnmanaged,
+			ControlPlaneReplicas:    replicas,
+			ControlPlaneInitialized: initialized,
+			Timeout:                 time.Duration(cp.Spec.Apply.TimeoutSeconds) * time.Second,
 		})
 	})
 

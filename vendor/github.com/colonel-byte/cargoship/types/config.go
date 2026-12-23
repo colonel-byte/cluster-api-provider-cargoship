@@ -47,7 +47,7 @@ var CommonFileSources = []string{
 // DistroConfig holds the values for the `.`, or root, section of the config file
 type DistroConfig struct {
 	// CachePath is the folder where cargoship caches what it fetches: oras artifacts, and the release assets the example generation targets read
-	CachePath string `json:"zarf_cache,omitempty" mapstructure:"zarf_cache"`
+	CachePath string `json:"cache_dir,omitempty" mapstructure:"cache_dir"`
 	// DistroOpts are various options used by the command
 	DistroOpts DistroOptions `json:"distro,omitempty" mapstructure:"distro"`
 	// LogFormat how the logs are displayed well running
@@ -136,7 +136,7 @@ type DistroOptions struct {
 	// and sign
 	Retry int `json:"retry,omitempty" mapstructure:"retry" jsonschema:"minimum=0"`
 	// Type of distro we are interacting with
-	Type string `json:"type,omitempty" mapstructure:"type" jsonschema:"enum=rke2,enum=k3s"`
+	Type string `json:"type,omitempty" mapstructure:"type" jsonschema:"enum=rke2,enum=k3s,enum=upstream"`
 	// Output the folder that we will create the distro tar balls in
 	Output string `json:"output,omitempty" mapstructure:"output"`
 	// Verify the Cargoship package signature
