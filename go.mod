@@ -3,7 +3,7 @@ module github.com/colonel-byte/cluster-api-provider-cargoship
 go 1.27.5
 
 require (
-	github.com/colonel-byte/cargoship v0.49.2
+	github.com/colonel-byte/cargoship v0.49.3
 	github.com/k0sproject/rig/v2 v2.4.1
 	github.com/magefile/mage v1.17.2
 	github.com/opencontainers/image-spec v1.1.1
@@ -186,7 +186,7 @@ require (
 	github.com/shibumi/go-pathspec v1.3.0 // indirect
 	github.com/shopspring/decimal v1.6.0 // indirect
 	github.com/sigstore/cosign/v3 v3.1.7 // indirect
-	github.com/sigstore/protobuf-specs v0.5.3-0.20261214072624-7b8eb99c5bab // indirect
+	github.com/sigstore/protobuf-specs v0.5.3-0.20261223205345-fd8255b00789 // indirect
 	github.com/sigstore/rekor v1.6.6 // indirect
 	github.com/sigstore/rekor-tiles/v2 v2.4.12 // indirect
 	github.com/sigstore/sigstore v1.11.4 // indirect
