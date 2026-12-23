@@ -240,6 +240,41 @@ zarf-package: ## Build the air-gapped Zarf package. Needs the release's images t
 	cp $(RELEASE_DIR)/metadata.yaml                 manifest/turtle/control-plane/
 	zarf package create . --confirm --output $(RELEASE_DIR) $(ZARF_CREATE_FLAGS)
 
+# A package of this tree rather than of a release: the images are built here and read out of the
+# local Docker daemon, so nothing has to be published first. zarf.yaml cannot be pointed at them
+# with --set -- see docs/agent/choice-zarf-package.md -- so the package is created from a copy
+# under out/, with the version and both controller tags rewritten and `source: daemon` added
+# beside each. Without that key zarf resolves every image against a registry and never looks at
+# the daemon.
+DEV_VERSION ?= $(ZARF_VERSION)-dev
+ZARF_DEV_DIR := $(RELEASE_DIR)/zarf-dev
+
+.PHONY: zarf-package-dev
+zarf-package-dev: ## Build the Zarf package from this tree's own images, with no published release.
+	$(MAKE) docker-build release-manifests TAG=$(DEV_VERSION)
+	# release-manifests rewrote the image tag in both through `kustomize edit set image`, and a
+	# dev tag is not something to commit. Here rather than last, so a failed create restores too.
+	git restore bootstrap/config/manager/kustomization.yaml controlplane/config/manager/kustomization.yaml
+	cp $(RELEASE_DIR)/bootstrap-components.yaml     manifest/turtle/bootstrap/
+	cp $(RELEASE_DIR)/control-plane-components.yaml manifest/turtle/control-plane/
+	cp $(RELEASE_DIR)/metadata.yaml                 manifest/turtle/bootstrap/
+	cp $(RELEASE_DIR)/metadata.yaml                 manifest/turtle/control-plane/
+	rm -rf $(ZARF_DEV_DIR)
+	mkdir -p $(ZARF_DEV_DIR)/out
+	cp -r manifest $(ZARF_DEV_DIR)/
+	cp $(RELEASE_DIR)/*-components.yaml $(ZARF_DEV_DIR)/out/
+	# shortcut: the turtle OCI artifact image stays the published one, push a dev one with oras when
+	# that install path needs testing from source.
+	awk -v v=$(DEV_VERSION) \
+		'/^  version:/ { print "  version: " v; next } \
+		 /cluster-api-cargoship-[a-z]*-controller:/ { \
+			sub(/:[^:\/ ]+( *#.*)?$$/, ":" v); print; \
+			match($$0, /^ */); printf "%*s  source: daemon\n", RLENGTH, ""; next } \
+		 { print }' zarf.yaml > $(ZARF_DEV_DIR)/zarf.yaml
+	# Every controller image has to have been rewritten: one that was not is pulled from ghcr.io.
+	test $$(grep -c 'source: daemon' $(ZARF_DEV_DIR)/zarf.yaml) -eq $$(grep -c -- '-controller:' zarf.yaml)
+	zarf package create $(ZARF_DEV_DIR) --confirm --output $(RELEASE_DIR) $(ZARF_CREATE_FLAGS)
+
 .PHONY: clean
 clean: ## Remove build output.
 	rm -rf bin dist $(RELEASE_DIR) cover.out
