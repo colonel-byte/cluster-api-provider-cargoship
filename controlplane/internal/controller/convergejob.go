@@ -341,6 +341,9 @@ func (r *CargoshipControlPlaneReconciler) stampConverge(
 	job := r.convergeJob(cp, meta(name), spec.Fingerprint)
 	// Already there means a cache that has not caught up with the pass that created it.
 	if err := r.Create(ctx, job); err != nil && !apierrors.IsAlreadyExists(err) {
+		if apierrors.IsInvalid(err) {
+			setCondition(cp, controlplanev1.ConvergedCondition, metav1.ConditionFalse, "ConvergeJobInvalid", err.Error())
+		}
 		return fmt.Errorf("unable to create the converge job: %w", err)
 	}
 	return nil
@@ -364,14 +367,16 @@ func (r *CargoshipControlPlaneReconciler) convergeJob(
 				Spec: corev1.PodSpec{
 					RestartPolicy:      corev1.RestartPolicyNever,
 					ServiceAccountName: meta.Name,
+					Affinity:           convergeAffinity(),
 					SecurityContext: &corev1.PodSecurityContext{
 						RunAsNonRoot:   ptr.To(true),
 						FSGroup:        ptr.To(int64(nonRoot)),
 						SeccompProfile: &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault},
 					},
 					Containers: []corev1.Container{{
-						Name:  convergeContainer,
-						Image: r.ConvergeImage,
+						Name:      convergeContainer,
+						Image:     r.ConvergeImage,
+						Resources: convergeResources(cp),
 						Args: []string{
 							"converge",
 							"--spec=" + specMountPath,
@@ -415,6 +420,37 @@ func (r *CargoshipControlPlaneReconciler) convergeJob(
 			},
 		},
 	}
+}
+
+// convergeResources is what the control plane asks for, or requests without limits: a request is
+// what lets the scheduler see that a converge is heavy, and no one limit suits every package.
+func convergeResources(cp *controlplanev1.CargoshipControlPlane) corev1.ResourceRequirements {
+	if res := cp.Spec.ConvergeJob.Resources; len(res.Requests) > 0 || len(res.Limits) > 0 {
+		return res
+	}
+	return corev1.ResourceRequirements{Requests: corev1.ResourceList{
+		corev1.ResourceCPU:    resource.MustParse("500m"),
+		corev1.ResourceMemory: resource.MustParse("512Mi"),
+	}}
+}
+
+// convergeAffinity prefers a node no other converge is on, because one fleet's uploads can fill a
+// node's network interface. Preferred and not required: with fewer nodes than converges, a
+// required rule would hold a fleet back until another one finished.
+func convergeAffinity() *corev1.Affinity {
+	return &corev1.Affinity{PodAntiAffinity: &corev1.PodAntiAffinity{
+		PreferredDuringSchedulingIgnoredDuringExecution: []corev1.WeightedPodAffinityTerm{{
+			Weight: 100,
+			PodAffinityTerm: corev1.PodAffinityTerm{
+				TopologyKey: corev1.LabelHostname,
+				// Any converge rather than this cluster's, which only ever has one.
+				LabelSelector: &metav1.LabelSelector{MatchExpressions: []metav1.LabelSelectorRequirement{{
+					Key:      clusterNamespaceLabel,
+					Operator: metav1.LabelSelectorOpExists,
+				}}},
+			},
+		}},
+	}}
 }
 
 // controlPlaneForConverge maps a converge Job to the control plane it was stamped for.

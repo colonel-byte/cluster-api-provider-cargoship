@@ -27,7 +27,9 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -351,5 +353,69 @@ func TestReconcileResolvesAgainForAPackageItWasAskedToFollow(t *testing.T) {
 	if f.converge.count() != 2 || resolved != 2 {
 		t.Errorf("%d converges and %d resolutions after the version was republished, want a second of each",
 			f.converge.count(), resolved)
+	}
+}
+
+// TestConvergeJobPlacementAndResources covers what keeps two converges out of each other's way,
+// and that tuning it is not an event: a changed limit must not walk the fleet over SSH again.
+func TestConvergeJobPlacementAndResources(t *testing.T) {
+	f := newFixture(t)
+	f.grow(t, 1)
+	f.reconcile(t)
+
+	job := f.job(t)
+	pod := job.Spec.Template
+	terms := pod.Spec.Affinity.PodAntiAffinity.PreferredDuringSchedulingIgnoredDuringExecution
+	if len(terms) != 1 {
+		t.Fatalf("got %d preferred anti-affinity terms, want 1", len(terms))
+	}
+	selector, err := metav1.LabelSelectorAsSelector(terms[0].PodAffinityTerm.LabelSelector)
+	if err != nil {
+		t.Fatalf("reading the anti-affinity selector: %v", err)
+	}
+	if !selector.Matches(labels.Set(pod.Labels)) {
+		t.Errorf("the selector %s does not match a converge pod's own labels %v", selector, pod.Labels)
+	}
+	if got := pod.Spec.Containers[0].Resources; got.Requests.Cpu().IsZero() || len(got.Limits) != 0 {
+		t.Errorf("default resources = %+v, want requests and no limits", got)
+	}
+
+	f.setResources(t, corev1.ResourceRequirements{Limits: corev1.ResourceList{
+		corev1.ResourceMemory: resource.MustParse("2Gi"),
+	}})
+	f.reconcile(t)
+	if f.job(t).UID != job.UID || !f.job(t).DeletionTimestamp.IsZero() {
+		t.Fatal("changing the resources replaced a running converge")
+	}
+
+	f.waitForConverge(t)
+	f.reconcile(t)
+	f.addWorker(t, "10.0.0.10")
+	f.reconcile(t)
+	next := f.job(t)
+	if next.UID == job.UID {
+		t.Fatal("the grown fleet started no new converge")
+	}
+	if got := next.Spec.Template.Spec.Containers[0].Resources.Limits.Memory().String(); got != "2Gi" {
+		t.Errorf("memory limit = %s, want 2Gi", got)
+	}
+}
+
+// TestConvergeJobInvalidIsReported covers resources only the Job's own validation refuses, which
+// would otherwise be an error in the manager's log and nothing on the resource.
+func TestConvergeJobInvalidIsReported(t *testing.T) {
+	f := newFixture(t)
+	f.setResources(t, corev1.ResourceRequirements{
+		Requests: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("2")},
+		Limits:   corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("1")},
+	})
+	f.grow(t, 1)
+
+	if _, err := f.r.Reconcile(t.Context(), ctrl.Request{NamespacedName: client.ObjectKeyFromObject(f.cp)}); err == nil {
+		t.Fatal("a request above its limit was accepted")
+	}
+	f.refresh(t)
+	if got := f.condition(t, controlplanev1.ConvergedCondition); got.Reason != "ConvergeJobInvalid" {
+		t.Errorf("Converged reason = %q, want ConvergeJobInvalid", got.Reason)
 	}
 }

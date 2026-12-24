@@ -116,6 +116,25 @@ The controller keeps a small `emptyDir` of its own at the same path, for the Doc
 
 The Job runs the controller's own image, which the controller reads from its own pod at startup. Pass `--converge-image` to the control-plane manager to run another.
 
+## CPU, memory and placement for a converge
+
+A converge's pod requests 500m of CPU and 512Mi of memory and has no limits. Set `spec.convergeJob.resources` on a `CargoshipControlPlane` to change that:
+
+```yaml
+spec:
+  convergeJob:
+    resources:
+      requests:
+        cpu: "1"
+        memory: 1Gi
+      limits:
+        memory: 4Gi
+```
+
+What is set replaces the default entirely. It applies from the next converge: changing it neither starts one nor restarts one that is running. Uploads are encrypted in this pod, so a CPU limit slows them down, and a converge that goes over its memory limit is killed and started again from the top. Resources Kubernetes refuses, such as a request above its limit, are reported on the `Converged` condition as `ConvergeJobInvalid`.
+
+Converges for different clusters prefer different nodes, so that two fleets' uploads do not share one network interface. It is a preference: with more converges than nodes, some share. It does not lower what one fleet uploads at once - `spec.apply.concurrency` does, and it is unlimited unless set.
+
 ## Checking it is up
 
 ```sh

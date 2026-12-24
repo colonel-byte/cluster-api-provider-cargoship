@@ -559,6 +559,15 @@ func (f *fixture) setReplicas(t *testing.T, replicas int32) {
 	}
 }
 
+func (f *fixture) setResources(t *testing.T, resources corev1.ResourceRequirements) {
+	t.Helper()
+
+	f.cp.Spec.ConvergeJob.Resources = resources
+	if err := f.c.Update(t.Context(), f.cp); err != nil {
+		t.Fatalf("setting the converge job's resources: %v", err)
+	}
+}
+
 // testKey returns a throwaway PEM-encoded ed25519 private key. Generated rather than checked in,
 // for the same reason pkg/converge's tests generate theirs.
 func testKey(t *testing.T) []byte {
