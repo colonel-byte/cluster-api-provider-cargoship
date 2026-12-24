@@ -18,9 +18,11 @@ The controller does everything up to the fingerprint itself - inventory, `values
 | File             | What it is                                                                                          |
 | ---------------- | --------------------------------------------------------------------------------------------------- |
 | `cluster.yaml`   | The cargoship cluster document, with merged values and registry credentials in the clear            |
-| `options.json`   | The fingerprint and the apply options, including the CA bundle and the Cosign public key            |
+| `options.json`   | The fingerprint and the apply options, including the package reference pinned to a digest           |
 | `ssh-privatekey` | The key the fleet is reached with. See [`choice-in-memory-ssh-key.md`](choice-in-memory-ssh-key.md) |
 | `config.json`    | The Docker configuration the package pull authenticates with, when there is one                     |
+
+The package reference in `options.json` always names a digest. The controller resolves a tag before it stamps the Job, so the pod pulls what the controller recorded in `status.distro.digest` and not whatever the tag has moved to by the time the pod is scheduled; see [`choice-distro-pinning.md`](choice-distro-pinning.md). Verifying the package's signature is still the pod's job, because cargoship verifies after it pulls.
 
 The pod reports to `<name>-<hash>-converge-result`: `report.json` while it runs and when it ends, and `kubeconfig` when it succeeded. Its service account's role grants `patch` on that one secret by name and nothing else, and the controller copies the kubeconfig to `<cluster>-kubeconfig` itself. A pod that could write the kubeconfig secret directly would need a wider grant for no gain; one that could patch its own `CargoshipControlPlane` status would be handing a write credential to whatever the apply runs.
 
