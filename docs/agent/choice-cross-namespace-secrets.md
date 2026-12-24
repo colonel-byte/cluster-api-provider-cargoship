@@ -8,6 +8,8 @@ The controller reads secrets through a cluster-wide `ClusterRole` - it has to, b
 
 For the SSH key that is worse than reading the secret. The bootstrap provider derives the public half of whatever key the control plane names and publishes it into each machine's bootstrap data, so the borrower ends up with a fleet that the borrowed key opens, while the namespace that owns the key sees nothing happen at all. A field that is harmless on a pull secret is a privilege escalation on that one, and they are the same field.
 
+The converge runs in a Job, and a pod has to be handed what it uses, so the SSH key and registry credentials are copied into the spec secret the pod mounts. That secret is in the controller's namespace - where the manager's pod runs, `cacpc-system` by default - and not the namespace the borrowing `CargoshipControlPlane` object is in, so permitting a namespace still grants the use of a secret and not a copy of it - see [`choice-converge-job.md`](choice-converge-job.md).
+
 Opening it up later is a flag value. Closing it down later is a breaking change for every cluster that had come to rely on it, which is the asymmetry the default follows from.
 
 ## No startup validation of the two things it interacts badly with

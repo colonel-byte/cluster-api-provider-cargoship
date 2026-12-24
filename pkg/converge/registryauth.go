@@ -28,8 +28,8 @@ import (
 
 // dockerConfig is the subset of a kubernetes.io/dockerconfigjson payload that carries
 // credentials. Unlike pkg/dockerconfig, which keeps entries as raw JSON because it writes them
-// back to a file, this needs the fields themselves: they are copied into cluster.Config in
-// memory and never serialized.
+// back to a file, this needs the fields themselves: they are copied into cluster.Config, which
+// is serialized only into the secret a converge pod mounts.
 type dockerConfig struct {
 	Auths map[string]dockerAuth `json:"auths"`
 }

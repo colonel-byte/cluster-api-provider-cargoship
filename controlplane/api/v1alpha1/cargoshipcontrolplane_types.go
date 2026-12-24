@@ -168,9 +168,9 @@ type CargoshipControlPlaneSpec struct {
 	//
 	// Entries are merged in order, later over earlier, and a value set inline in
 	// clusterConfig.values wins over all of them. The resolved values never reach this resource:
-	// they are merged in memory before the converge, and only a hash of them joins the
-	// desired-state fingerprint, so rotating a referenced secret re-converges the fleet without
-	// the credential appearing anywhere readable.
+	// they are merged into the secret the converge's pod is handed, and only a hash of them joins
+	// the desired-state fingerprint, so rotating a referenced secret re-converges the fleet
+	// without the credential appearing outside a secret.
 	// +optional
 	// +kubebuilder:validation:MaxItems=32
 	// +listType=atomic
@@ -182,11 +182,12 @@ type CargoshipControlPlaneSpec struct {
 	//
 	// The controller matches each entry of the secret's auths map against each registry's name
 	// by host -- "https://index.docker.io/v1/" matches "docker.io" -- and fills that registry's
-	// auth in memory before the converge. A registry whose pulls are redirected to a proxy
+	// auth before the converge. A registry whose pulls are redirected to a proxy
 	// mirror also matches an entry keyed by the mirror's host, so one entry for the mirror
 	// covers every registry proxying through it. A registry whose auth is set inline keeps it, and a
 	// secret that matches no registry at all is refused rather than ignored. The credentials
-	// never reach this resource or a filesystem.
+	// never reach this resource: they are written only into the secret the converge's pod is
+	// handed.
 	// +optional
 	RegistryAuthSecretRef *SecretReference `json:"registryAuthSecretRef,omitempty"`
 

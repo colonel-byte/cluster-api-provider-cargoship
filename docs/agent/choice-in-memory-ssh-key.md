@@ -1,5 +1,11 @@
 # The SSH key is never written to a file, and nothing had to be added to make that true
 
+> **Superseded in part by [`choice-converge-job.md`](choice-converge-job.md).** The converge moved out of the controller and into a Job's pod, and a pod has to be handed the key. The controller now copies it into the `<name>-<hash>-converge-spec` secret in its own namespace, and the pod mounts that secret - a tmpfs, mode `0440`, in a single-container pod that exists for one converge - and reads the key from it. So "never written to a file" and the first bullet under "Do not add an alternative" no longer hold.
+>
+> What still holds is everything about rig below. The pod attaches the key as `AuthMethods` exactly as the controller used to, `KeyPath` is still never set, and the key still appears in no serialized form of a host - which is why it is its own file in that secret rather than part of `cluster.yaml`. The `ssh-agent` and cargoship-hook alternatives are still not improvements, the public half is still derived, and an encrypted key is still refused.
+>
+> The trade is on purpose. The old arrangement kept every fleet's key in one long-lived process that also held cluster-wide secret access; this one puts one fleet's key in a short-lived pod that can patch one secret.
+
 The controller holds a cluster-wide SSH private key - the single most valuable thing in the management cluster, because it opens a root-capable shell on every node of every cluster it manages. It is read from a `kubernetes.io/ssh-auth` secret, parsed into an in-memory auth method, and handed to rig. It does not touch a filesystem, there is no volume for it, and no `emptyDir` to shred.
 
 This looks like it should have required work, because rig's SSH configuration takes a *path*:

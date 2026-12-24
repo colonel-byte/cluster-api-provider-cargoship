@@ -15,6 +15,7 @@
 package converge
 
 import (
+	"errors"
 	"reflect"
 	"testing"
 	"time"
@@ -123,5 +124,20 @@ func TestSpecRoundTrip(t *testing.T) {
 		if len(gs.AuthMethods) == 0 {
 			t.Errorf("host %d came back with no ssh key attached", i)
 		}
+	}
+}
+
+func TestReportRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	errTest := errors.New("the leader refused ssh")
+	failed := NewReport("abc123", nil, errTest).Run(nil)
+	if failed.State != StateFailed || failed.Err == nil || failed.Err.Error() != errTest.Error() {
+		t.Errorf("a failed apply reported %s (%v)", failed.State, failed.Err)
+	}
+
+	ok := NewReport("abc123", &Run{}, nil).Run([]byte("kubeconfig"))
+	if ok.State != StateSucceeded || ok.Err != nil || string(ok.KubeConfig) != "kubeconfig" {
+		t.Errorf("a successful apply reported %s (%v) with kubeconfig %q", ok.State, ok.Err, ok.KubeConfig)
 	}
 }

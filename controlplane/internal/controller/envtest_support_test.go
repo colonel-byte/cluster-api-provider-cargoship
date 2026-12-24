@@ -27,11 +27,12 @@ import (
 	"sort"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/colonel-byte/cargoship/pkg/phase"
 	"golang.org/x/crypto/ssh"
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
@@ -112,7 +113,7 @@ type stubConverge struct {
 	err      error
 }
 
-// apply is the ConvergeFunc the reconciler is given.
+// apply is what the stand-in for a converge pod runs in place of converge.Apply.
 func (s *stubConverge) apply(_ context.Context, inv *converge.Inventory, opts converge.Options) (*converge.Run, error) {
 	s.mu.Lock()
 	addresses := make([]string, 0, len(inv.Hosts))
@@ -296,11 +297,12 @@ func newFixture(t *testing.T) *fixture {
 	}
 	f.nodes.machines = func() []clusterv1.Machine { return f.machines(t) }
 	f.r = &CargoshipControlPlaneReconciler{
-		Client:   c,
-		Runner:   converge.NewRunner(),
-		Probe:    stubProbe{reachable: true},
-		Converge: stub.apply,
-		Nodes:    f.nodes.list,
+		Client:        c,
+		ConvergeImage: "controller:test",
+		// Its own namespace, as the manager's is: nothing a converge needs may land in f.ns.
+		ConvergeNamespace: envtest.Namespace(t, c),
+		Probe:             stubProbe{reachable: true},
+		Nodes:             f.nodes.list,
 	}
 	return f
 }
@@ -329,15 +331,75 @@ func (f *fixture) refresh(t *testing.T) {
 	}
 }
 
-// waitForConverge blocks until the in-flight converge has finished, so the pass after it observes
-// a terminal state rather than racing the goroutine.
+// waitForConverge is everything envtest does not run for a converge Job: the pod, the Job
+// controller that records how it ended, and the garbage collector that lets a Job deleted in the
+// foreground go. It does what converge.RunSpec does with the stub in place of the apply, so the
+// pass after it observes a terminal state.
 func (f *fixture) waitForConverge(t *testing.T) {
 	t.Helper()
+	ctx := t.Context()
 
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-	defer cancel()
-	if err := f.r.Runner.Wait(ctx, f.ns+"/"+f.cp.Name); err != nil {
-		t.Fatalf("waiting for the converge: %v", err)
+	job := &batchv1.Job{}
+	if err := f.c.Get(ctx, types.NamespacedName{Namespace: f.r.ConvergeNamespace, Name: convergeName(f.cp)}, job); err != nil {
+		if apierrors.IsNotFound(err) {
+			return
+		}
+		t.Fatalf("reading the converge job: %v", err)
+	}
+	if !job.DeletionTimestamp.IsZero() {
+		job.Finalizers = nil
+		if err := f.c.Update(ctx, job); err != nil {
+			t.Fatalf("collecting the deleted converge job: %v", err)
+		}
+		return
+	}
+	if jobState(job) != converge.StateRunning {
+		return
+	}
+
+	specSecret := &corev1.Secret{}
+	if err := f.c.Get(ctx, types.NamespacedName{Namespace: f.r.ConvergeNamespace, Name: convergeSpecName(f.cp)}, specSecret); err != nil {
+		t.Fatalf("reading the converge spec: %v", err)
+	}
+	spec, err := converge.LoadSpec(ctx, specSecret.Data)
+	if err != nil {
+		t.Fatalf("loading the converge spec: %v", err)
+	}
+	run, applyErr := f.converge.apply(ctx, spec.Inventory, spec.Options)
+
+	var kubeconfig []byte
+	if run != nil {
+		kubeconfig = run.KubeConfig
+	}
+	data, err := converge.NewReport(spec.Fingerprint, run, applyErr).Data(kubeconfig)
+	if err != nil {
+		t.Fatalf("serializing the report: %v", err)
+	}
+	result := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: f.r.ConvergeNamespace, Name: convergeResultName(f.cp)}}
+	base := result.DeepCopy()
+	result.Data = data
+	if err := f.c.Patch(ctx, result, client.MergeFrom(base)); err != nil {
+		t.Fatalf("reporting the outcome: %v", err)
+	}
+
+	// The conditions the Job controller writes, in the pairs the API server insists on.
+	now := metav1.Now()
+	job.Status.StartTime = &now
+	conditions := []batchv1.JobConditionType{batchv1.JobSuccessCriteriaMet, batchv1.JobComplete}
+	if applyErr != nil {
+		conditions = []batchv1.JobConditionType{batchv1.JobFailureTarget, batchv1.JobFailed}
+	} else {
+		job.Status.CompletionTime = &now
+	}
+	for _, c := range conditions {
+		job.Status.Conditions = append(job.Status.Conditions, batchv1.JobCondition{
+			Type:               c,
+			Status:             corev1.ConditionTrue,
+			LastTransitionTime: now,
+		})
+	}
+	if err := f.c.Status().Update(ctx, job); err != nil {
+		t.Fatalf("finishing the converge job: %v", err)
 	}
 }
 

@@ -31,6 +31,17 @@ spec:
           args:
             - --leader-elect
             - --metrics-bind-address=:8080
+          env:
+            # How the manager finds its own pod, to read the image it is running: a converge Job
+            # runs that same image unless --converge-image names another.
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
           ports:
             - containerPort: 9440
               name: healthz

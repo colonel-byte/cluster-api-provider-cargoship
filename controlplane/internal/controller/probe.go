@@ -50,7 +50,7 @@ type Prober interface {
 // forever.
 //
 // The reason the probe exists at all is that cargoship's connect phase retries for fifteen minutes
-// by default. Against a machine that is still booting that would hold the runner's single slot for
+// by default. Against a machine that is still booting that would hold the fleet's one converge for
 // the whole window and report nothing but "converging" to the operator.
 //
 // A connect-and-drop is counted as `noauth` by OpenSSH's PerSourcePenalties, which is on by

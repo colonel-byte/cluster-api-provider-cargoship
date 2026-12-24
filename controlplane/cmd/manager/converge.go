@@ -17,6 +17,7 @@ package main
 import (
 	"context"
 	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,6 +31,10 @@ import (
 	"github.com/colonel-byte/cluster-api-provider-cargoship/pkg/converge"
 	"github.com/colonel-byte/cluster-api-provider-cargoship/pkg/manager"
 )
+
+// managerContainer is the container the deployment runs this binary as. Named rather than indexed
+// so an injected sidecar cannot change which image a converge Job inherits.
+const managerContainer = "manager"
 
 // runConverge is the converge subcommand: what a converge Job's pod runs. Files in, one secret
 // patched on the way out. See controlplane/internal/controller/convergejob.go for the half that
@@ -122,4 +127,36 @@ func publishReport(
 	}
 	secret.Data = data
 	return c.Patch(ctx, secret, client.MergeFrom(base))
+}
+
+// containerImage returns the image the named container runs, preferring the status over the spec:
+// the status carries what the kubelet actually resolved, so a converge Job runs the exact bytes
+// this controller is running.
+func containerImage(pod *corev1.Pod, container string) (string, error) {
+	for _, status := range pod.Status.ContainerStatuses {
+		if status.Name == container && status.ImageID != "" && status.Image != "" {
+			return status.Image, nil
+		}
+	}
+	for _, spec := range pod.Spec.Containers {
+		if spec.Name == container {
+			return spec.Image, nil
+		}
+	}
+	return "", fmt.Errorf("pod %s/%s runs no container named %q", pod.Namespace, pod.Name, container)
+}
+
+// selfImage reads the image this controller's own pod runs, which is what a converge Job runs
+// when --converge-image names nothing. The pod is located through the downward-API environment
+// the manager deployment sets.
+func selfImage(ctx context.Context, c client.Reader, namespace, name string) (string, error) {
+	if namespace == "" || name == "" {
+		return "", fmt.Errorf("POD_NAMESPACE and POD_NAME are not both set, so this controller " +
+			"cannot read its own image; pass --converge-image")
+	}
+	pod := &corev1.Pod{}
+	if err := c.Get(ctx, types.NamespacedName{Namespace: namespace, Name: name}, pod); err != nil {
+		return "", fmt.Errorf("reading this controller's own pod %s/%s: %w", namespace, name, err)
+	}
+	return containerImage(pod, managerContainer)
 }

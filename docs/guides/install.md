@@ -106,13 +106,15 @@ The secret must be in the same namespace as the `CargoshipControlPlane`. The key
 
 The public half is **derived** from this secret by the bootstrap provider and authorized on every machine, so there is no second key to keep in step. Delete `cluster-key.pub` too; it is not used.
 
-## Storage for the control-plane controller
+## Storage for a converge
 
-The control-plane controller pulls and extracts cargoship distro packages, so it needs writable storage. Where that registry wants credentials or serves its own certificate, see [pulling the distro package from a Zarf registry](registry.md). The shipped manifest mounts an `emptyDir` with a 20 GiB limit at `/var/lib/cargoship`.
+The control-plane controller does not pull or extract a distro package itself. Each converge runs in a Job in the controller's own namespace, and that Job's pod mounts an `emptyDir` with a 20 GiB limit at `/var/lib/cargoship` for the package it pulls and extracts. Where the registry wants credentials or serves its own certificate, see [pulling the distro package from a Zarf registry](registry.md).
 
-One extracted package is as large as the package, so **raise the limit to suit the packages in use** - an `emptyDir` that fills takes the node's filesystem with it. Replace it with a `persistentVolumeClaim` where the registry is far away: the blob cache survives a restart, which is the expensive part to lose.
+One extracted package is as large as the package, and the limit is not configurable yet: a package that does not fit in 20 GiB fails its converge. The cache does not outlive the pod, so every converge pulls the package again.
 
-Note what the cache does and does not save. It saves the *fetch*. The package is extracted once per converge either way.
+The controller keeps a small `emptyDir` of its own at the same path, for the Docker configuration it reads a registry with when `spec.distro` names a package rather than referencing one.
+
+The Job runs the controller's own image, which the controller reads from its own pod at startup. Pass `--converge-image` to the control-plane manager to run another.
 
 ## Checking it is up
 
@@ -121,4 +123,13 @@ kubectl -n cacpc-system logs deploy/cacpc-controller-manager
 kubectl -n cabpc-system logs deploy/cabpc-controller-manager
 ```
 
-A healthy control-plane controller logs the cache and temp paths it resolved at startup. If it exited instead, those paths are the reason: it refuses to start rather than fall back to a default that would put the cache on the pod's writable layer.
+A healthy control-plane controller logs the cache and temp paths it resolved at startup, and the image a converge Job will run. If it exited instead, one of those is the reason: it refuses to start rather than fall back to a default that would put the cache on the pod's writable layer, or stamp a Job with no image.
+
+A converge's own output is in its Job, which runs in the controller's namespace - `cacpc-system` here - and not in the namespace the `CargoshipControlPlane` and its `Cluster` are in, so that the SSH key its pod mounts stays out of a namespace a tenant can read. The Job's name carries a hash, so select it by the cluster it is for, where `<namespace>` is that cluster's namespace in the management cluster:
+
+```sh
+kubectl -n cacpc-system logs --tail=-1 \
+  -l cluster.x-k8s.io/cluster-name=<cluster>,controlplane.cluster.x-k8s.io/cluster-namespace=<namespace>
+```
+
+The Job of the last converge is kept until the next one replaces it.

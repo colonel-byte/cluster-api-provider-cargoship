@@ -29,6 +29,38 @@ import (
 	"github.com/colonel-byte/cluster-api-provider-cargoship/pkg/dockerconfig"
 )
 
+// State is where a converge has got to.
+type State string
+
+const (
+	// StateRunning means the apply is in flight.
+	StateRunning State = "Running"
+	// StateSucceeded means the apply returned without error.
+	StateSucceeded State = "Succeeded"
+	// StateFailed means the apply returned an error, or was cancelled.
+	StateFailed State = "Failed"
+)
+
+// Run is one converge, as the apply returns it and as a reconcile observes it.
+type Run struct {
+	// State is where it has got to.
+	State State
+	// Err is why it failed, when it did.
+	Err error
+	// Result is cargoship's own account of the run. Only the process that ran the apply has it;
+	// a reconcile reads Hosts and Changed, which are what survives the trip back from the pod.
+	Result phase.RunResult
+	// Hosts is what the run did to each host, and Changed whether it changed anything at all.
+	Hosts   []phase.HostSummary
+	Changed bool
+	// Progress is the phase the apply is on. It is the only thing that distinguishes one minute
+	// of StateRunning from the next, so it is what a condition message on a converging resource
+	// is written from. Zero before the apply enters its first phase.
+	Progress Progress
+	// KubeConfig is the admin credentials the apply built.
+	KubeConfig []byte
+}
+
 // Progress is the phase an apply is on: cargoship's phase.Progress without the fields that do
 // not serialize.
 type Progress struct {
@@ -178,6 +210,21 @@ func (r Report) Data(kubeconfig []byte) (map[string][]byte, error) {
 		data[ResultKubeConfigKey] = kubeconfig
 	}
 	return data, nil
+}
+
+// Run is the report as a reconcile reads it.
+func (r Report) Run(kubeconfig []byte) *Run {
+	run := &Run{
+		State:      r.State,
+		Hosts:      r.Hosts,
+		Changed:    r.Changed,
+		Progress:   r.Progress,
+		KubeConfig: kubeconfig,
+	}
+	if r.Error != "" {
+		run.Err = errors.New(r.Error)
+	}
+	return run
 }
 
 // PublishFunc delivers a report, and the kubeconfig with the last one of a run that succeeded.
