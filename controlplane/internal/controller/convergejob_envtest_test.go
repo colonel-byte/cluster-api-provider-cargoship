@@ -419,3 +419,91 @@ func TestConvergeJobInvalidIsReported(t *testing.T) {
 		t.Errorf("Converged reason = %q, want ConvergeJobInvalid", got.Reason)
 	}
 }
+
+// TestReconcileResolvesThePackageWhileMachinesBoot covers each place a new cluster waits for a
+// machine: a registry that refuses is reported there, holds nothing up, is not reported once it
+// answers, and is not asked again after that.
+func TestReconcileResolvesThePackageWhileMachinesBoot(t *testing.T) {
+	tests := []struct {
+		name     string
+		endpoint string
+		address  bool
+		waiting  string
+	}{
+		{
+			name:    "waiting for an address",
+			waiting: "WaitingForAddress",
+		},
+		{
+			name:     "waiting for an address behind a fixed endpoint",
+			endpoint: "10.0.0.100",
+			waiting:  "InventoryIncomplete",
+		},
+		{
+			name:    "waiting for ssh",
+			address: true,
+			waiting: "WaitingForSSH",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.r.Probe = stubProbe{reachable: false}
+			f.cp.Spec.Distro.OCIRef = "oci://registry.test/k3s:v1.34.1"
+			f.cp.Spec.ControlPlaneEndpoint.Host = tt.endpoint
+			if tt.endpoint != "" {
+				f.cp.Spec.ControlPlaneEndpoint.Port = 6443
+			}
+			if err := f.c.Update(t.Context(), f.cp); err != nil {
+				t.Fatalf("naming a tag: %v", err)
+			}
+
+			calls := 0
+			refuse := true
+			f.r.Resolve = func(ctx context.Context, source string, opts converge.ResolveOptions) (string, string, error) {
+				calls++
+				if refuse {
+					return "", "", errors.New("401 unauthorized")
+				}
+				return stubResolve(ctx, source, opts)
+			}
+
+			if tt.address {
+				f.grow(t, 1)
+			} else {
+				f.reconcile(t)
+			}
+			f.reconcile(t)
+			if got := f.condition(t, controlplanev1.ConvergedCondition); got.Reason != "DistroUnresolved" {
+				t.Fatalf("Converged reason = %q while the registry refuses, want DistroUnresolved", got.Reason)
+			}
+			if got := len(f.machines(t)); got != 1 {
+				t.Fatalf("got %d machines while the registry refuses, want 1", got)
+			}
+
+			refuse = false
+			f.reconcile(t)
+			if got := f.cp.Status.Distro.Digest; got != stubDigest {
+				t.Errorf("status.distro.digest = %q, want %s", got, stubDigest)
+			}
+			if got := f.condition(t, controlplanev1.ConvergedCondition); got.Reason != tt.waiting {
+				t.Errorf("Converged reason = %q once the registry answers, want %s", got.Reason, tt.waiting)
+			}
+
+			before := calls
+			f.reconcile(t)
+			if calls != before {
+				t.Error("asked the registry again for a reference it had already resolved")
+			}
+
+			f.cp.Spec.Distro.Arch = "arm64"
+			if err := f.c.Update(t.Context(), f.cp); err != nil {
+				t.Fatalf("changing the architecture: %v", err)
+			}
+			f.reconcile(t)
+			if calls != before+1 {
+				t.Errorf("asked the registry %d times after the architecture changed, want once", calls-before)
+			}
+		})
+	}
+}

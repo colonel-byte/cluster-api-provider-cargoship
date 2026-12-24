@@ -1,6 +1,6 @@
 # A tagged distro reference is resolved once, and a republished tag is not followed
 
-`spec.distro.ociRef` may name a tag. The first time a converge is started for it, the controller resolves the tag to a digest, records the digest in `status.distro.digest`, and hands the converge Job the reference pinned to it. Every later converge for the same reference pulls that digest. A package rebuilt and republished behind the same tag changes nothing: no converge starts, and a converge that starts for another reason - a machine added - installs what the fleet already runs.
+`spec.distro.ociRef` may name a tag. Before the first converge for it, the controller resolves the tag to a digest, records the digest in `status.distro.digest`, and hands the converge Job the reference pinned to it. Every later converge for the same reference pulls that digest. A package rebuilt and republished behind the same tag changes nothing: no converge starts, and a converge that starts for another reason - a machine added - installs what the fleet already runs.
 
 **Change the reference to adopt a new package.** A new tag or a digest both work, and either drops the recorded digest. So does changing `spec.distro.arch`, because the digest is one architecture's manifest; `status.distro.arch` records which.
 
@@ -14,7 +14,13 @@ Resolving once is also what `status.distro.digest` needs to be worth reading. It
 
 The desired-state fingerprint hashes the reference as written, not the digest. Folding the digest in would mean asking the registry on every reconcile, so a registry that is down would flap the `Converged` condition on a fleet that is already converged. And it would make a republished tag start a converge nobody asked for, which is the thing [`choice-record-discovery.md`](choice-record-discovery.md) gates behind an annotation for packages named by `registry` and `name`.
 
-So the registry is asked exactly when a converge is about to be stamped and no digest is recorded for the reference - see the `Resolve` call in `reconcileNormal`. A converged fleet resyncing asks it nothing.
+So the registry is asked for a digest only when none is recorded for the reference: while a new cluster's machines boot, and otherwise when a converge is about to be stamped - see `resolveDigest`. A converged fleet resyncing asks it nothing.
+
+## Why a new cluster resolves it while its machines boot
+
+A wrong tag, a refused credential or a missing CA can be reported before there is a machine to converge, so `resolveEarly` runs on each pass that is waiting for an address or for SSH, until it has a digest. It only reports: the failure goes on the `Converged` condition and the machines go on booting, because they do not need the registry yet and an outage that is over by the time they are up should cost nothing. The converge still cannot start without a digest.
+
+The tag is therefore pinned when the cluster starts booting and not when its first converge starts. A package republished in between is not picked up, which is the same rule as everywhere else on this page, applied earlier.
 
 ## How it is resolved
 
@@ -29,7 +35,7 @@ Three details that are easy to get wrong:
 ## What it leaves
 
 - **A republished tag is not noticed at all for an `ociRef`.** Nothing reports that the tag has moved. A package named by `registry` and `name` does report it, in `status.distro.recordDigest`, and follows it when annotated - in which case every converge resolves the reference again rather than reusing the recorded digest.
-- **The controller has to reach the registry**, with the pull secret and CA the pod would use, whenever it starts a converge for a tag it has not resolved. A reference that already names a digest is never looked up.
+- **The controller has to reach the registry**, with the pull secret and CA the pod would use, to resolve a tag it has not resolved yet. A reference that already names a digest is never looked up.
 - **Signature verification is still the pod's.** Cargoship verifies a package after pulling it, so there is nothing to verify from a manifest. The digest says which bytes; the pod's check says whose.
 
 Do not work around the first by folding a timestamp or the reconcile count into the fingerprint. That would make the fingerprint change on every pass, which turns the drift interval into "re-converge the entire fleet over SSH every ten minutes" - the cost control the fingerprint exists to provide, removed.

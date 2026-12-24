@@ -39,10 +39,10 @@ type RecordLister func(ctx context.Context, target string, opts distro.ListMirro
 // the same tag produces the same fingerprint. Changing spec.distro.ociRef -- to a new tag, or to
 // a digest -- is how a new package is adopted.
 //
-// The tag is resolved to a digest later, the first time a converge is started for it, and
-// status.distro.digest is written then; see the Resolve call in reconcileNormal. Nothing here
-// asks the registry. That digest is kept, and every later converge pulls it, for as long as the
-// reference and spec.distro.arch are the ones it was resolved from. See
+// The tag is resolved to a digest by resolveDigest, which writes status.distro.digest: while the
+// first machines boot, or else when a converge is started for it. Nothing here asks the registry.
+// That digest is kept, and every later converge pulls it, for as long as the reference and
+// spec.distro.arch are the ones it was resolved from. See
 // docs/agent/choice-distro-pinning.md.
 func distroSource(
 	ctx context.Context,
@@ -56,7 +56,7 @@ func distroSource(
 		return discoverDistro(ctx, cp, list, caBundle)
 	}
 
-	ref := strings.TrimSpace(cp.Spec.Distro.OCIRef)
+	ref := wantedRef(cp.Spec.Distro)
 	if ref == "" {
 		return "", fmt.Errorf("spec.distro.ociRef is empty")
 	}
@@ -87,6 +87,16 @@ func distroSource(
 // spec asks for now. Both, because the digest is one architecture's manifest and not the index's.
 func samePackage(cp *controlplanev1.CargoshipControlPlane, ref string) bool {
 	return cp.Status.Distro.Ref == ref && cp.Status.Distro.Arch == cp.Spec.Distro.Arch
+}
+
+// wantedRef is the reference spec.distro asks for, which is what status.distro.ref holds once it
+// has been resolved. For a name, it is known before the registry has confirmed there is one.
+func wantedRef(src controlplanev1.DistroSource) string {
+	if src.Name == "" {
+		return strings.TrimSpace(src.OCIRef)
+	}
+	registry := strings.TrimSuffix(strings.TrimSpace(src.Registry), "/")
+	return fmt.Sprintf("oci://%s/%s:%s", registry, src.Name, src.PackageVersion)
 }
 
 // discoverDistro resolves spec.distro.registry and spec.distro.name into the reference the
@@ -131,7 +141,8 @@ func discoverDistro(
 	// way: the target, the package's name, and the version as a tag. The record's version is the
 	// tag that was actually published rather than the package's own, so a package published under
 	// --tag is still pullable from it.
-	ref := fmt.Sprintf("oci://%s/%s:%s", target, record.Name, record.Version)
+	// pickRecord matched both the name and the version, so that is the spec's own.
+	ref := wantedRef(src)
 
 	if !samePackage(cp, ref) {
 		// A different package than the one the digest was resolved from. The record's own digest

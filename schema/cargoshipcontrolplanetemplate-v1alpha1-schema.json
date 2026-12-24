@@ -237,7 +237,7 @@
                       "type": "string"
                     },
                     "ociRef": {
-                      "description": "ociRef is the package OCI reference, e.g. \"oci://ghcr.io/example/k3s@sha256:...\".\n\nA tag is resolved to a digest once, the first time a converge is started for it, and the\ndigest is recorded in status.distro.digest. Every later converge pulls that digest, so a\ntag that moves underneath a running cluster does not silently change what the fleet\nconverges to; change the reference to adopt it.",
+                      "description": "ociRef is the package OCI reference, e.g. \"oci://ghcr.io/example/k3s@sha256:...\".\n\nA tag is resolved to a digest once, before the first converge for it, and the\ndigest is recorded in status.distro.digest. Every later converge pulls that digest, so a\ntag that moves underneath a running cluster does not silently change what the fleet\nconverges to; change the reference to adopt it.",
                       "maxLength": 2048,
                       "minLength": 1,
                       "type": "string"

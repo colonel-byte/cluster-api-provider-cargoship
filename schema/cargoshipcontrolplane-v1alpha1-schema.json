@@ -210,7 +210,7 @@
               "type": "string"
             },
             "ociRef": {
-              "description": "ociRef is the package OCI reference, e.g. \"oci://ghcr.io/example/k3s@sha256:...\".\n\nA tag is resolved to a digest once, the first time a converge is started for it, and the\ndigest is recorded in status.distro.digest. Every later converge pulls that digest, so a\ntag that moves underneath a running cluster does not silently change what the fleet\nconverges to; change the reference to adopt it.",
+              "description": "ociRef is the package OCI reference, e.g. \"oci://ghcr.io/example/k3s@sha256:...\".\n\nA tag is resolved to a digest once, before the first converge for it, and the\ndigest is recorded in status.distro.digest. Every later converge pulls that digest, so a\ntag that moves underneath a running cluster does not silently change what the fleet\nconverges to; change the reference to adopt it.",
               "maxLength": 2048,
               "minLength": 1,
               "type": "string"
@@ -593,7 +593,7 @@
               "x-kubernetes-list-type": "atomic"
             },
             "digest": {
-              "description": "digest is the digest of the package the fleet is converged to: the one the reference\nnames, or the one a tag resolved to the first time a converge was started for it.\n\nIt is the digest of the package's manifest, so the repository of ref followed by \"@\" and\nthis value is a reference that can be pulled. It is empty until a converge has been\nstarted for the reference, and it does not move when a tag is republished; see\ndocs/agent/choice-distro-pinning.md.",
+              "description": "digest is the digest of the package the fleet is converged to: the one the reference\nnames, or the one a tag resolved to, once, before the first converge for it.\n\nIt is the digest of the package's manifest, so the repository of ref followed by \"@\" and\nthis value is a reference that can be pulled. A new cluster's is filled in while its\nmachines boot, and it does not move when a tag is republished; see\ndocs/agent/choice-distro-pinning.md.",
               "maxLength": 256,
               "type": "string"
             },
