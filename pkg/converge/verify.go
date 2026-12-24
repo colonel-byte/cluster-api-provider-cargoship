@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -34,6 +35,11 @@ import (
 // maxMetadataSize bounds what verifying a package may fetch into the controller. The three files
 // are text, and the registry that names their size has not been trusted yet.
 const maxMetadataSize = 64 << 20
+
+// extractionLeftover matches what cargoship v0.40.0 and later sign but never publish: the numbered
+// directories a build extracts archives in, hashed into checksums.txt and then deleted. Nothing in
+// a package is read from such a path.
+var extractionLeftover = regexp.MustCompile(`^[0-9]+/`)
 
 // VerifyPackage checks the package source names against a Cosign public key, without pulling it.
 //
@@ -137,6 +143,9 @@ func checkLayers(manifest *ocispec.Manifest, checksums string, provenance []stri
 		delete(signed, name)
 	}
 	for name := range signed {
+		if extractionLeftover.MatchString(name) {
+			continue
+		}
 		return fmt.Errorf("signature verification failed: %q was signed and is missing from the package's manifest", name)
 	}
 	return nil

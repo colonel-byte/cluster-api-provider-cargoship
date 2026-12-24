@@ -66,7 +66,9 @@ func builtPackage(t *testing.T, keyPath string) *pkglayout.DistroLayout {
 		}
 	}
 	binary := "the engine binary"
-	checksums := strings.TrimPrefix(sha(binary), "sha256:") + " " + packageFile + "\n"
+	sum := strings.TrimPrefix(sha(binary), "sha256:")
+	// The second line is a file cargoship signs and does not ship; see extractionLeftover.
+	checksums := sum + " " + packageFile + "\n" + sum + " 0/bin/k3s\n"
 	write(packageFile, binary)
 	write(config.Checksums, checksums)
 	write(config.DistroYAML, fmt.Sprintf(`apiVersion: colonel-byte.dev/v1alpha1
