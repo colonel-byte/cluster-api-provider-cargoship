@@ -119,20 +119,22 @@ That should print `-----BEGIN PUBLIC KEY-----`. Anything else - a certificate, a
 
 ### When it goes wrong
 
-| What you see on the `Converged` condition                                   | What it means                                                                                                 |
-| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `SignatureKeyUnusable`: `unable to read the signature key secret ...`       | No such secret in that namespace, or a namespace the controller is not allowed to read                        |
-| `SignatureKeyUnusable`: `... has no "cosign.pub" field, or it is empty`     | The secret exists, but the key is under another data key - usually the `--from-file` short form above         |
-| `ConvergeFailed`: `a public key was provided but the package is not signed` | The key is fine and the package carries no signature. Sign it, or take the field off - it will not be ignored |
-| `ConvergeFailed`: `signature verification failed: ...`                      | The package is signed by a different key, or tampered with. This is the field doing its job                   |
-| `ConvergeFailed`: `unknown Public key PEM file type`                        | The value is PEM but not a public key - a certificate, most often                                             |
+| What you see on the `Converged` condition                                                                 | What it means                                                                                                                              |
+| --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `SignatureKeyUnusable`: `unable to read the signature key secret ...`                                     | No such secret in that namespace, or a namespace the controller is not allowed to read                                                     |
+| `SignatureKeyUnusable`: `... has no "cosign.pub" field, or it is empty`                                   | The secret exists, but the key is under another data key - usually the `--from-file` short form above                                      |
+| `PackageNotVerified`: `a public key was provided but the package is not signed`                           | The key is fine and the package carries no signature. Sign it, or take the field off - it will not be ignored                              |
+| `PackageNotVerified`: `signature verification failed: ...`                                                | The package is signed by a different key, or tampered with. This is the field doing its job                                                |
+| `PackageNotVerified`: `unknown Public key PEM file type`                                                  | The value is PEM but not a public key - a certificate, most often                                                                          |
+| `PackageNotVerified`: `... which is not what was signed`, or `... is missing from the package's manifest` | The signature is good, but the registry lists other files than the ones it covers. Treat it as tampering, or a publish that did not finish |
 
 ### What naming it changes
 
-Four things:
+Five things:
 
 - **With no key, nothing is verified.** Not "signatures are checked where there is one" - a signature with no key to check it against is not verification, so cargoship logs `package signature not verified; continuing` and converges anyway, for a signed package exactly as for an unsigned one. This field is the only thing that changes that.
-- **Naming it makes verification a precondition.** An unsigned package, a signature the key does not verify, and a signature in a form cargoship cannot check - a keyless one, which is Fulcio-signed and no longer verifiable - are all refused. The refusal is a `ConvergeFailed` condition quoting cargoship's own `signature verification failed`, and it comes before the package is extracted, so nothing from it has run anywhere. The controller will already have opened an SSH connection to the leader in that same pass, because it dials before it pulls to tell a booting machine apart from a broken one.
+- **Naming it makes verification a precondition.** An unsigned package, a signature the key does not verify, and a signature in a form cargoship cannot check - a keyless one, which is Fulcio-signed and no longer verifiable - are all refused, with a `PackageNotVerified` condition, before there is a converge Job.
+- **It is checked twice.** The controller checks first, while a new cluster's machines boot and before any later converge of a package it has not checked. It fetches only the package's metadata: the signature covers `distro.yaml`, which covers `checksums.txt`, which covers every other file, and the registry's manifest is compared with that list. The converge Job's pod checks again as it pulls, because only it reads the files themselves; a refusal there is `ConvergeFailed`.
 - **It stands alongside `fromZarfState`**, unlike `pullSecretRef` and `caBundleSecretRef`. Zarf's state carries no signing key, so a package pulled from a Zarf registry is verified through this field like any other.
 - **Turning it on converges the fleet**, and so does rotating the key. The key is part of the desired state for exactly that reason: a fleet already matching its last converge would otherwise skip the apply, and the key would be read and never used.
 
@@ -146,12 +148,12 @@ The package has to have been signed with the private half, or the controller wil
 
 | When                                      | What asks              | What for                                                                                                                   |
 | ----------------------------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| While a new cluster's machines boot       | The controller         | The digest a tag names now. Retried on every pass until it answers, then not asked again                                   |
+| While a new cluster's machines boot       | The controller         | The digest a tag names now, and the metadata its signature covers. Retried until both are good                             |
 | When a converge starts                    | The controller         | The same, if the package or `arch` changed since it last asked, or if the cluster is annotated `adopt-republished-package` |
 | On a pass that needs the package resolved | The controller         | The records under `<registry>/cargoship`, only for a package named by `registry` and `name`                                |
 | During every converge                     | The converge Job's pod | The whole package, by digest                                                                                               |
 
-The first row is what reports a wrong tag, a refused credential or a missing CA before there is a machine to converge. It is on the `Converged` condition, as `DistroUnresolved`, `PullSecretUnusable` or `CABundleUnusable`, and it holds nothing up: the machines go on booting, and the condition clears once the registry answers. It does not verify the package's signature, which the Job's pod does after it has pulled the package.
+The first row is what reports a wrong tag, a refused credential or a missing CA before there is a machine to converge. It is on the `Converged` condition, as `DistroUnresolved`, `PullSecretUnusable` or `CABundleUnusable`, and it holds nothing up: the machines go on booting, and the condition clears once the registry answers. Where `signatureKeySecretRef` is set, the package's signature is checked at the same time; see [Verifying the package's signature](#verifying-the-packages-signature).
 
 ## What the registry has to keep
 

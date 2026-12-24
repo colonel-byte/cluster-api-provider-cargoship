@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	batchv1 "k8s.io/api/batch/v1"
@@ -70,6 +71,18 @@ const (
 // outside tests is converge.ResolveDigest, which SetupWithManager installs.
 type DigestResolver func(ctx context.Context, source string, opts converge.ResolveOptions) (pinned, digest string, err error)
 
+// PackageVerifier checks a pinned package reference against a Cosign public key.
+//
+// It exists for the reason DigestResolver does. The one implementation outside tests is
+// converge.VerifyPackage, which SetupWithManager installs.
+type PackageVerifier func(ctx context.Context, source string, signatureKey []byte, opts converge.ResolveOptions) error
+
+// verifiedPackage is one successful check. The digest stands for the package's contents, so the
+// answer holds for every control plane that asks for the same three.
+type verifiedPackage struct {
+	digest, arch, key string
+}
+
 // ZarfStateFunc reads the registry half of a Zarf deployment's state, and the certificate
 // authority for that registry where the cluster holds one.
 //
@@ -96,6 +109,12 @@ type CargoshipControlPlaneReconciler struct {
 	// Resolve pins a package reference to the digest it names, when a converge is about to be
 	// started for a reference no digest is recorded for yet. Replaced in tests.
 	Resolve DigestResolver
+	// Verify checks a package's signature from its metadata, before there is a pod to pull it.
+	// Replaced in tests.
+	Verify PackageVerifier
+	// verified is every package a signature has been checked for, as verifiedPackage. In memory,
+	// so a restart checks again rather than trusting a status somebody could have written.
+	verified sync.Map
 	// Records reads what a registry holds, for a spec.distro that names a package rather than
 	// referencing one. Replaced in tests.
 	Records RecordLister
@@ -411,7 +430,7 @@ func (r *CargoshipControlPlaneReconciler) reconcileNormal(
 	run, err := r.startConverge(ctx, cluster, cp, fingerprint, func(ctx context.Context) (converge.Spec, error) {
 		// Here rather than in step 5 because resolving asks the registry, and a converged fleet
 		// resyncing should not need its registry to be up.
-		pinned, err := r.resolveDigest(ctx, cp, source, caBundle, dockerConfig)
+		pinned, err := r.resolvePackage(ctx, cp, source, signatureKey, caBundle, dockerConfig)
 		if err != nil {
 			return converge.Spec{}, err
 		}
@@ -543,6 +562,48 @@ func adoptRepublished(cp *controlplanev1.CargoshipControlPlane) string {
 	return cp.Status.Distro.RecordDigest
 }
 
+// resolvePackage pins source to a digest and, where spec.distro names a signature key, refuses a
+// package the key does not verify.
+//
+// Refused here so that no pod holding the fleet's SSH key is started for it. The pod verifies
+// again as it pulls, because only it reads the package's contents.
+func (r *CargoshipControlPlaneReconciler) resolvePackage(
+	ctx context.Context,
+	cp *controlplanev1.CargoshipControlPlane,
+	source string,
+	signatureKey, caBundle, dockerConfig []byte,
+) (string, error) {
+	opts := converge.ResolveOptions{
+		Architecture:          cp.Spec.Distro.Arch,
+		CABundle:              caBundle,
+		InsecureSkipTLSVerify: cp.Spec.Distro.InsecureSkipTLSVerify,
+		DockerConfig:          dockerConfig,
+	}
+	pinned, err := r.resolveDigest(ctx, cp, source, opts)
+	if err != nil {
+		return "", err
+	}
+	if r.packageVerified(cp, signatureKey) {
+		return pinned, nil
+	}
+	if err := r.Verify(ctx, pinned, signatureKey, opts); err != nil {
+		setCondition(cp, controlplanev1.ConvergedCondition, metav1.ConditionFalse, "PackageNotVerified", err.Error())
+		return "", fmt.Errorf("unable to verify the distro package %s: %w", pinned, err)
+	}
+	r.verified.Store(verifiedPackage{cp.Status.Distro.Digest, cp.Spec.Distro.Arch, string(signatureKey)}, true)
+	return pinned, nil
+}
+
+// packageVerified reports whether the package in status needs no check: there is no key to check
+// it against, or this process already has.
+func (r *CargoshipControlPlaneReconciler) packageVerified(cp *controlplanev1.CargoshipControlPlane, signatureKey []byte) bool {
+	if len(signatureKey) == 0 {
+		return true
+	}
+	_, ok := r.verified.Load(verifiedPackage{cp.Status.Distro.Digest, cp.Spec.Distro.Arch, string(signatureKey)})
+	return ok
+}
+
 // resolveDigest pins source to a digest, so the pod pulls that and not whatever the tag has moved
 // to, and records the digest in status.
 //
@@ -557,17 +618,12 @@ func (r *CargoshipControlPlaneReconciler) resolveDigest(
 	ctx context.Context,
 	cp *controlplanev1.CargoshipControlPlane,
 	source string,
-	caBundle, dockerConfig []byte,
+	opts converge.ResolveOptions,
 ) (string, error) {
 	if cp.Status.Distro.Digest != "" && adoptRepublished(cp) == "" {
 		return converge.Pin(source, cp.Status.Distro.Digest), nil
 	}
-	pinned, digest, err := r.Resolve(ctx, source, converge.ResolveOptions{
-		Architecture:          cp.Spec.Distro.Arch,
-		CABundle:              caBundle,
-		InsecureSkipTLSVerify: cp.Spec.Distro.InsecureSkipTLSVerify,
-		DockerConfig:          dockerConfig,
-	})
+	pinned, digest, err := r.Resolve(ctx, source, opts)
 	if err != nil {
 		setCondition(cp, controlplanev1.ConvergedCondition, metav1.ConditionFalse, "DistroUnresolved", err.Error())
 		return "", fmt.Errorf("unable to resolve the distro package %s to a digest: %w", source, err)
@@ -576,10 +632,11 @@ func (r *CargoshipControlPlaneReconciler) resolveDigest(
 	return pinned, nil
 }
 
-// resolveEarly resolves the package while the reconcile waits for a machine, so a wrong tag or a
-// refused credential is reported while the fleet boots rather than after it.
+// resolveEarly resolves and verifies the package while the reconcile waits for a machine, so a
+// wrong tag, a refused credential or a bad signature is reported while the fleet boots rather
+// than after it.
 //
-// Only before the first converge, and only until the reference has a digest, so the registry is
+// Only before the first converge, and only until the reference has a verified digest, so the registry is
 // not asked on every pass. reason and message are what the pass is waiting for: they go on the
 // Converged condition first, so a failure an earlier pass reported does not outlive its cause.
 //
@@ -594,12 +651,19 @@ func (r *CargoshipControlPlaneReconciler) resolveEarly(
 		return
 	}
 	setCondition(cp, controlplanev1.ConvergedCondition, metav1.ConditionFalse, reason, message)
-	if cp.Status.Distro.Digest != "" && samePackage(cp, wantedRef(cp.Spec.Distro)) {
-		return
-	}
 
 	// Each step sets its own condition; the error is only logged.
 	logger := log.FromContext(ctx)
+	signatureKey, err := r.signatureKey(ctx, cp)
+	if err != nil {
+		setCondition(cp, controlplanev1.ConvergedCondition, metav1.ConditionFalse, "SignatureKeyUnusable", err.Error())
+		logger.V(1).Info("signature key not ready", "reason", err.Error())
+		return
+	}
+	if cp.Status.Distro.Digest != "" && samePackage(cp, wantedRef(cp.Spec.Distro)) && r.packageVerified(cp, signatureKey) {
+		return
+	}
+
 	caBundle, dockerConfig, err := r.stageRegistryAccess(ctx, cp)
 	if err != nil {
 		logger.V(1).Info("registry access not ready", "reason", err.Error())
@@ -611,8 +675,8 @@ func (r *CargoshipControlPlaneReconciler) resolveEarly(
 		logger.V(1).Info("distro package not resolved", "reason", err.Error())
 		return
 	}
-	if _, err := r.resolveDigest(ctx, cp, source, caBundle, dockerConfig); err != nil {
-		logger.V(1).Info("distro package not resolved", "reason", err.Error())
+	if _, err := r.resolvePackage(ctx, cp, source, signatureKey, caBundle, dockerConfig); err != nil {
+		logger.V(1).Info("distro package not usable", "reason", err.Error())
 	}
 }
 
@@ -1146,6 +1210,9 @@ func (r *CargoshipControlPlaneReconciler) SetupWithManager(mgr ctrl.Manager) err
 	}
 	if r.Resolve == nil {
 		r.Resolve = converge.ResolveDigest
+	}
+	if r.Verify == nil {
+		r.Verify = converge.VerifyPackage
 	}
 	if r.Records == nil {
 		r.Records = distro.ListMirrored
