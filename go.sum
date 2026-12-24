@@ -208,8 +208,8 @@ github.com/cloudflare/circl v1.6.5 h1:O64F26HEqNhznd/hrC5KZXVKYuKM2rx4deZDTc4ihQ
 github.com/cloudflare/circl v1.6.5/go.mod h1:h5LNyxAc5nTue9DS5jT+48en2PSDYt3zdGnz5OstK6c=
 github.com/codahale/rfc6979 v0.0.0-20141003034818-6a90f24967eb h1:EDmT6Q9Zs+SbUoc7Ik9EfrFqcylYqgPZ9ANSbTAntnE=
 github.com/codahale/rfc6979 v0.0.0-20141003034818-6a90f24967eb/go.mod h1:ZjrT6AXHbDs86ZSdt/osfBi5qfexBrKUdONk989Wnk4=
-github.com/colonel-byte/cargoship v0.49.3 h1:GAxhNnDNcxwOisOwEEJMKIdFQS2084FHmR++3aEhRPc=
-github.com/colonel-byte/cargoship v0.49.3/go.mod h1:8Vo5W87CY0MoKo8ks8hNrbK8IfRC052tAlOWFJ9uAr8=
+github.com/colonel-byte/cargoship v0.49.4 h1:gEO5y73E9hwq5QZjRXNO0kwHyw04Du9GWTT8dE+mVHI=
+github.com/colonel-byte/cargoship v0.49.4/go.mod h1:8Vo5W87CY0MoKo8ks8hNrbK8IfRC052tAlOWFJ9uAr8=
 github.com/common-nighthawk/go-figure v0.0.0-20210622060536-734e95fb86be h1:J5BL2kskAlV9ckgEsNQXscjIaLiOYiZ75d4e94E6dcQ=
 github.com/common-nighthawk/go-figure v0.0.0-20210622060536-734e95fb86be/go.mod h1:mk5IQ+Y0ZeO87b858TlA645sVcEcbiX6YqP98kt+7+w=
 github.com/containerd/console v1.0.5 h1:R0ymNeydRqH2DmakFNdmjR2k0t7UPuiOV/N/27/qqsc=
