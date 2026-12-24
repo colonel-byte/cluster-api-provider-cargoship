@@ -4,6 +4,7 @@ go 1.27.5
 
 require (
 	github.com/colonel-byte/cargoship v0.49.4
+	github.com/goccy/go-yaml v1.19.2
 	github.com/k0sproject/rig/v2 v2.4.1
 	github.com/magefile/mage v1.17.2
 	github.com/opencontainers/image-spec v1.1.1
@@ -113,7 +114,6 @@ require (
 	github.com/go-sprout/sprout v1.1.2 // indirect
 	github.com/go-viper/mapstructure/v2 v2.6.0 // indirect
 	github.com/gobuffalo/flect v1.0.3 // indirect
-	github.com/goccy/go-yaml v1.19.2 // indirect
 	github.com/gofrs/uuid v4.4.0+incompatible // indirect
 	github.com/golang-cz/devslog v0.0.17 // indirect
 	github.com/golang/groupcache v0.0.0-20241129210726-2c02b8208cf8 // indirect
