@@ -318,6 +318,7 @@ func newFixture(t *testing.T) *fixture {
 		Probe:             stubProbe{reachable: true},
 		Nodes:             f.nodes.list,
 		Resolve:           stubResolve,
+		Verify:            func(context.Context, string, []byte, converge.ResolveOptions) error { return nil },
 	}
 	return f
 }

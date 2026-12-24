@@ -65,24 +65,7 @@ func ResolveDigest(ctx context.Context, source string, opts ResolveOptions) (pin
 		return source, source[at+1:], nil
 	}
 
-	creds, err := credentialFunc(opts.DockerConfig)
-	if err != nil {
-		return "", "", err
-	}
-	remoteOpts := oci.RemoteOptions{
-		InsecureSkipTLSVerify: opts.InsecureSkipTLSVerify,
-		CredentialFunc:        creds,
-	}
-	if len(opts.CABundle) > 0 {
-		transport, err := images.Transport(images.ClientOptions{CABundle: opts.CABundle})
-		if err != nil {
-			return "", "", err
-		}
-		remoteOpts.Transport = transport
-	}
-
-	platform := coci.PlatformForArch(config.GetArch(opts.Architecture))
-	remote, err := coci.NewRemote(ctx, source, platform, remoteOpts)
+	remote, err := newRemote(ctx, source, opts)
 	if err != nil {
 		return "", "", err
 	}
@@ -96,9 +79,29 @@ func ResolveDigest(ctx context.Context, source string, opts ResolveOptions) (pin
 	// about what the reference names.
 	sole, err := remote.SoleManifestDigest(ctx)
 	if err != nil {
-		return "", "", fmt.Errorf("unable to resolve %s for architecture %s: %w", source, platform.Architecture, resolveErr)
+		return "", "", fmt.Errorf("unable to resolve %s for architecture %s: %w", source, config.GetArch(opts.Architecture), resolveErr)
 	}
 	return coci.PinReference(source, sole.String()), sole.String(), nil
+}
+
+// newRemote opens source with the credentials and certificates opts carries.
+func newRemote(ctx context.Context, source string, opts ResolveOptions) (*coci.Remote, error) {
+	creds, err := credentialFunc(opts.DockerConfig)
+	if err != nil {
+		return nil, err
+	}
+	remoteOpts := oci.RemoteOptions{
+		InsecureSkipTLSVerify: opts.InsecureSkipTLSVerify,
+		CredentialFunc:        creds,
+	}
+	if len(opts.CABundle) > 0 {
+		transport, err := images.Transport(images.ClientOptions{CABundle: opts.CABundle})
+		if err != nil {
+			return nil, err
+		}
+		remoteOpts.Transport = transport
+	}
+	return coci.NewRemote(ctx, source, coci.PlatformForArch(config.GetArch(opts.Architecture)), remoteOpts)
 }
 
 // Pin is source naming digest in place of whatever tag it carried.

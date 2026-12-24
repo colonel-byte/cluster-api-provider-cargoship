@@ -7,8 +7,10 @@ require (
 	github.com/goccy/go-yaml v1.19.2
 	github.com/k0sproject/rig/v2 v2.4.1
 	github.com/magefile/mage v1.17.2
+	github.com/opencontainers/go-digest v1.0.0
 	github.com/opencontainers/image-spec v1.1.1
 	github.com/oras-project/oras-go/v3 v3.1.0
+	github.com/sigstore/cosign/v3 v3.1.7
 	github.com/zarf-dev/zarf v1.2.0
 	golang.org/x/crypto v0.62.0
 	k8s.io/api v0.38.0
@@ -163,7 +165,6 @@ require (
 	github.com/oklog/ulid/v2 v2.1.2 // indirect
 	github.com/onsi/ginkgo/v2 v2.40.2 // indirect
 	github.com/onsi/gomega v1.47.4 // indirect
-	github.com/opencontainers/go-digest v1.0.0 // indirect
 	github.com/otiai10/copy v1.14.1 // indirect
 	github.com/otiai10/mint v1.6.3 // indirect
 	github.com/pandatix/go-abnf v0.6.0 // indirect
@@ -185,7 +186,6 @@ require (
 	github.com/sergi/go-diff v1.4.5 // indirect
 	github.com/shibumi/go-pathspec v1.3.0 // indirect
 	github.com/shopspring/decimal v1.6.0 // indirect
-	github.com/sigstore/cosign/v3 v3.1.7 // indirect
 	github.com/sigstore/protobuf-specs v0.5.3-0.20261223205345-fd8255b00789 // indirect
 	github.com/sigstore/rekor v1.6.6 // indirect
 	github.com/sigstore/rekor-tiles/v2 v2.4.12 // indirect
