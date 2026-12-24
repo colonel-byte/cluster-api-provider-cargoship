@@ -36,10 +36,10 @@ import (
 // are text, and the registry that names their size has not been trusted yet.
 const maxMetadataSize = 64 << 20
 
-// extractionLeftover matches what cargoship v0.40.0 and later sign but never publish: the numbered
-// directories a build extracts archives in, hashed into checksums.txt and then deleted. Nothing in
-// a package is read from such a path.
-var extractionLeftover = regexp.MustCompile(`^[0-9]+/`)
+// buildScratch matches what cargoship v0.49.3 and older could sign and never publish: files a build
+// hashed into checksums.txt and then deleted. Nothing in a package is read from such a path, and
+// cargoship's own check when it pulls the package accepts the same ones.
+var buildScratch = regexp.MustCompile(`^([0-9]+|` + config.ImagesDir + `/` + pkglayout.IngestDir + `)/`)
 
 // VerifyPackage checks the package source names against a Cosign public key, without pulling it.
 //
@@ -105,6 +105,8 @@ func VerifyPackage(ctx context.Context, source string, signatureKey []byte, opts
 	// The loader the pull uses, so the two cannot disagree about what a good signature is. It
 	// checks distro.yaml against checksums.txt too.
 	layout, err := pkglayout.LoadFromDir(ctx, dir, pkglayout.DistroLayoutOptions{
+		// Only the metadata is here. checkLayers accounts for the rest.
+		Partial:              true,
 		VerifyBlobOptions:    &verify,
 		VerificationStrategy: pkglayout.VerifyAlways,
 	})
@@ -143,7 +145,7 @@ func checkLayers(manifest *ocispec.Manifest, checksums string, provenance []stri
 		delete(signed, name)
 	}
 	for name := range signed {
-		if extractionLeftover.MatchString(name) {
+		if buildScratch.MatchString(name) {
 			continue
 		}
 		return fmt.Errorf("signature verification failed: %q was signed and is missing from the package's manifest", name)
