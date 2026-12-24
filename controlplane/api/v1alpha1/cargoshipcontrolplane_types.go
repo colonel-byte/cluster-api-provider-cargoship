@@ -17,6 +17,7 @@ package v1alpha1
 import (
 	"fmt"
 
+	corev1 "k8s.io/api/core/v1"
 	apiextensionsv1 "k8s.io/apiextensions-api/pkg/apis/apiextensions/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -194,6 +195,10 @@ type CargoshipControlPlaneSpec struct {
 	// apply tunes the converge.
 	// +optional
 	Apply ApplyConfig `json:"apply,omitempty,omitzero"`
+
+	// convergeJob tunes the pod the converge runs in.
+	// +optional
+	ConvergeJob ConvergeJobConfig `json:"convergeJob,omitempty,omitzero"`
 }
 
 // CargoshipControlPlaneMachineTemplate is the control-plane machines' template.
@@ -380,6 +385,20 @@ type SSHConfig struct {
 	// +optional
 	// +kubebuilder:default=true
 	UseSudo *bool `json:"useSudo,omitempty"`
+}
+
+// ConvergeJobConfig tunes the Job a converge runs in.
+//
+// Apart from ApplyConfig because that is part of the desired-state fingerprint: nothing here
+// changes what a converge does to a host, so changing it must not start one.
+type ConvergeJobConfig struct {
+	// resources are the converge container's CPU and memory requests and limits.
+	//
+	// Unset requests 500m of CPU and 512Mi of memory and limits neither. Set, it is used as
+	// written and none of that default is kept. A change applies from the next converge: it
+	// neither starts one nor restarts one that is running.
+	// +optional
+	Resources corev1.ResourceRequirements `json:"resources,omitempty,omitzero"`
 }
 
 // ApplyConfig tunes the cargoship apply the reconcile runs.

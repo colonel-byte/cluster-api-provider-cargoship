@@ -100,6 +100,10 @@ type CargoshipControlPlaneTemplateResourceSpec struct {
 	// apply tunes the converge.
 	// +optional
 	Apply ApplyConfig `json:"apply,omitempty,omitzero"`
+
+	// convergeJob tunes the pod the converge runs in.
+	// +optional
+	ConvergeJob ConvergeJobConfig `json:"convergeJob,omitempty,omitzero"`
 }
 
 // CargoshipControlPlaneTemplateMachineTemplate is the machine template a class carries: what is

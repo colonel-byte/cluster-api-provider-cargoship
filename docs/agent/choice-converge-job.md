@@ -42,6 +42,12 @@ What that costs is ownership. Nothing carries an owner reference; each object ca
 - **One converge per fleet.** The Job has a fixed name, `<name>-<hash>-converge`, where the hash is of the control plane's namespace and name. A Job running for a fingerprint that is no longer the desired one is deleted in the foreground, and the next is not stamped until it has gone: cargoship takes a cluster lock on every host, so a second apply beside one still unwinding fails on the lock. See [`choice-one-converge.md`](choice-one-converge.md).
 - **`status.lastAppliedHash` is the record**, not the Job. A finished Job is annotated as absorbed and kept, so its logs can be read, until the next converge replaces it. Clearing the hash still forces a converge.
 
+## Placement and resources
+
+Moving the apply out of the manager does not by itself keep two fleets' uploads apart: two Jobs can land on one node and share its network interface. So the pod carries a **preferred** anti-affinity against any other converge, matched on the presence of the `cluster-namespace` label because matching the cluster's name would only ever match itself. It is not required, because with fewer nodes than converges a required rule holds a fleet back until another one finishes, and a single-node management cluster is an ordinary one.
+
+`spec.convergeJob.resources` is beside `spec.apply` and not in it. Everything in `spec.apply` is hashed into the desired-state fingerprint, so a memory limit there would walk the whole fleet over SSH each time it was tuned. The default requests are an estimate and not a measurement, and there is no default limit: a limit too low for a package kills every converge of it.
+
 ## What it costs
 
 - **The SSH key is in a second secret, and on a tmpfs.** This is the part of [`choice-in-memory-ssh-key.md`](choice-in-memory-ssh-key.md) that no longer holds, and that record says what replaced it.
