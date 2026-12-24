@@ -1,6 +1,6 @@
 # Pulling the distro package from a Zarf registry
 
-The control-plane controller pulls `spec.distro.ociRef` itself, from inside the management cluster, every time it converges a fleet. A Zarf registry is the usual place for that package in an air gap, and it is the awkward one: it wants credentials, and it serves a certificate nothing in the controller trusts. Both are handled on the `CargoshipControlPlane`.
+The package in `spec.distro` is pulled from inside the management cluster, by the converge Job, every time a fleet is converged. A Zarf registry is the usual place for that package in an air gap, and it is the awkward one: it wants credentials, and it serves a certificate nothing in the controller trusts. Both are handled on the `CargoshipControlPlane`.
 
 ```yaml
 spec:
@@ -141,6 +141,34 @@ The package has to have been signed with the private half, or the controller wil
 ## Why this is not the Zarf package's problem
 
 [The Zarf package](install.md#installing-without-a-route-to-ghcrio) installs the provider. The distro package is what the provider installs onto the fleet, it is pulled at converge time rather than at install time, and it is normally much larger - so it stays in the registry and the two are mirrored separately.
+
+## What the registry is asked, and when
+
+| When                                      | What asks              | What for                                                                                                                   |
+| ----------------------------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| While a new cluster's machines boot       | The controller         | The digest a tag names now. Retried on every pass until it answers, then not asked again                                   |
+| When a converge starts                    | The controller         | The same, if the package or `arch` changed since it last asked, or if the cluster is annotated `adopt-republished-package` |
+| On a pass that needs the package resolved | The controller         | The records under `<registry>/cargoship`, only for a package named by `registry` and `name`                                |
+| During every converge                     | The converge Job's pod | The whole package, by digest                                                                                               |
+
+The first row is what reports a wrong tag, a refused credential or a missing CA before there is a machine to converge. It is on the `Converged` condition, as `DistroUnresolved`, `PullSecretUnusable` or `CABundleUnusable`, and it holds nothing up: the machines go on booting, and the condition clears once the registry answers. It does not verify the package's signature, which the Job's pod does after it has pulled the package.
+
+## What the registry has to keep
+
+**Keep a package for as long as a cluster runs it.** A converge pulls the package again each time, because the Job's cache does not outlive its pod. So adding a worker to a year-old cluster needs the exact digest that cluster was built from:
+
+```sh
+kubectl get cargoshipcontrolplane fleet \
+  -o jsonpath='{.status.distro.ref}{"\n"}{.status.distro.digest}{"\n"}'
+```
+
+Three things remove it without anyone deleting a package on purpose:
+
+- **Publishing to the same tag again.** The tag moves to the new package and the old digest is left with no tag. This controller still pulls the old one, which works only until the registry cleans up untagged manifests. Publish a rebuilt package under a new tag instead.
+- **A retention policy** that expires untagged manifests, or tags by age or count. Exempt the repository the distro packages are in.
+- **`zarf tools registry prune`.** It removes everything in a Zarf registry that is not an image of a deployed Zarf package. A distro package is not one, and neither are the records cargoship keeps under `cargoship`, so it removes both. It lists what it will delete and asks first, unless it is run with `--confirm`: read the list, and publish the package again if it was pruned.
+
+A running cluster does not notice that its package is gone. The next converge does, and fails with `ConvergeFailed` and the registry's own not-found error. Publishing the same build again brings back the same digest only if the package is byte for byte the one that was removed. Otherwise, point `ociRef` or `packageVersion` at a package the registry does hold, knowing that this converges the whole fleet to it in place.
 
 ## Letting Zarf's own state answer both
 

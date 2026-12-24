@@ -240,6 +240,7 @@ func (r *CargoshipControlPlaneReconciler) reconcileNormal(
 		logger.V(1).Info("waiting for a control-plane machine to get an address")
 		setCondition(cp, controlplanev1.MachinesReadyCondition, metav1.ConditionFalse,
 			"WaitingForAddress", "no control-plane machine has an address yet")
+		r.resolveEarly(ctx, cp, "WaitingForAddress", "no control-plane machine has an address yet")
 		return ctrl.Result{RequeueAfter: waitForInfrastructure}, nil
 	}
 
@@ -260,6 +261,7 @@ func (r *CargoshipControlPlaneReconciler) reconcileNormal(
 		// Not an error to escalate: "no machine has an address yet" is the ordinary state of a
 		// cluster being created, and returning it as an error would log a stack trace per pass.
 		logger.V(1).Info("inventory not ready", "reason", err.Error())
+		r.resolveEarly(ctx, cp, "InventoryIncomplete", err.Error())
 		return ctrl.Result{RequeueAfter: waitForInfrastructure}, nil
 	}
 	if len(inv.Skipped) > 0 {
@@ -279,6 +281,7 @@ func (r *CargoshipControlPlaneReconciler) reconcileNormal(
 		}
 		logger.V(1).Info("waiting for ssh", "host", leader.Address, "reason", reason)
 		setCondition(cp, controlplanev1.ConvergedCondition, metav1.ConditionFalse, "WaitingForSSH", reason)
+		r.resolveEarly(ctx, cp, "WaitingForSSH", reason)
 		return ctrl.Result{RequeueAfter: waitForInfrastructure}, nil
 	}
 
@@ -406,30 +409,11 @@ func (r *CargoshipControlPlaneReconciler) reconcileNormal(
 	}
 
 	run, err := r.startConverge(ctx, cluster, cp, fingerprint, func(ctx context.Context) (converge.Spec, error) {
-		// The package is pinned to a digest, so the pod pulls that and not whatever the tag has
-		// moved to. A tag is resolved once: distroSource keeps status.distro.digest for as long
-		// as the reference is the one it was resolved from, so a later converge -- a machine
-		// added, say -- installs the same package rather than quietly upgrading the fleet to a
-		// republished one. Here rather than in step 5 because resolving asks the registry, and a
-		// converged fleet resyncing should not need its registry to be up. See
-		// docs/agent/choice-distro-pinning.md.
-		//
-		// The exception is a package an operator asked to follow when it is republished: there
-		// a converge exists to install the new contents, so each one resolves again.
-		pinned := converge.Pin(source, cp.Status.Distro.Digest)
-		if cp.Status.Distro.Digest == "" || adoptRepublished(cp) != "" {
-			var digest string
-			pinned, digest, err = r.Resolve(ctx, source, converge.ResolveOptions{
-				Architecture:          cp.Spec.Distro.Arch,
-				CABundle:              caBundle,
-				InsecureSkipTLSVerify: cp.Spec.Distro.InsecureSkipTLSVerify,
-				DockerConfig:          dockerConfig,
-			})
-			if err != nil {
-				setCondition(cp, controlplanev1.ConvergedCondition, metav1.ConditionFalse, "DistroUnresolved", err.Error())
-				return converge.Spec{}, fmt.Errorf("unable to resolve the distro package %s to a digest: %w", source, err)
-			}
-			cp.Status.Distro.Digest = digest
+		// Here rather than in step 5 because resolving asks the registry, and a converged fleet
+		// resyncing should not need its registry to be up.
+		pinned, err := r.resolveDigest(ctx, cp, source, caBundle, dockerConfig)
+		if err != nil {
+			return converge.Spec{}, err
 		}
 
 		return converge.Spec{
@@ -557,6 +541,79 @@ func adoptRepublished(cp *controlplanev1.CargoshipControlPlane) string {
 		return ""
 	}
 	return cp.Status.Distro.RecordDigest
+}
+
+// resolveDigest pins source to a digest, so the pod pulls that and not whatever the tag has moved
+// to, and records the digest in status.
+//
+// A tag is resolved once: distroSource keeps status.distro.digest for as long as the reference is
+// the one it was resolved from, so a later converge -- a machine added, say -- installs the same
+// package rather than quietly upgrading the fleet to a republished one. See
+// docs/agent/choice-distro-pinning.md.
+//
+// The exception is a package an operator asked to follow when it is republished: there a converge
+// exists to install the new contents, so each one resolves again.
+func (r *CargoshipControlPlaneReconciler) resolveDigest(
+	ctx context.Context,
+	cp *controlplanev1.CargoshipControlPlane,
+	source string,
+	caBundle, dockerConfig []byte,
+) (string, error) {
+	if cp.Status.Distro.Digest != "" && adoptRepublished(cp) == "" {
+		return converge.Pin(source, cp.Status.Distro.Digest), nil
+	}
+	pinned, digest, err := r.Resolve(ctx, source, converge.ResolveOptions{
+		Architecture:          cp.Spec.Distro.Arch,
+		CABundle:              caBundle,
+		InsecureSkipTLSVerify: cp.Spec.Distro.InsecureSkipTLSVerify,
+		DockerConfig:          dockerConfig,
+	})
+	if err != nil {
+		setCondition(cp, controlplanev1.ConvergedCondition, metav1.ConditionFalse, "DistroUnresolved", err.Error())
+		return "", fmt.Errorf("unable to resolve the distro package %s to a digest: %w", source, err)
+	}
+	cp.Status.Distro.Digest = digest
+	return pinned, nil
+}
+
+// resolveEarly resolves the package while the reconcile waits for a machine, so a wrong tag or a
+// refused credential is reported while the fleet boots rather than after it.
+//
+// Only before the first converge, and only until the reference has a digest, so the registry is
+// not asked on every pass. reason and message are what the pass is waiting for: they go on the
+// Converged condition first, so a failure an earlier pass reported does not outlive its cause.
+//
+// It returns nothing because it must not hold anything up: the machines do not need the registry
+// yet, and the pass that called it requeues and so tries again.
+func (r *CargoshipControlPlaneReconciler) resolveEarly(
+	ctx context.Context,
+	cp *controlplanev1.CargoshipControlPlane,
+	reason, message string,
+) {
+	if cp.Status.LastAppliedHash != "" {
+		return
+	}
+	setCondition(cp, controlplanev1.ConvergedCondition, metav1.ConditionFalse, reason, message)
+	if cp.Status.Distro.Digest != "" && samePackage(cp, wantedRef(cp.Spec.Distro)) {
+		return
+	}
+
+	// Each step sets its own condition; the error is only logged.
+	logger := log.FromContext(ctx)
+	caBundle, dockerConfig, err := r.stageRegistryAccess(ctx, cp)
+	if err != nil {
+		logger.V(1).Info("registry access not ready", "reason", err.Error())
+		return
+	}
+	source, err := distroSource(ctx, cp, r.Records, caBundle)
+	if err != nil {
+		setCondition(cp, controlplanev1.ConvergedCondition, metav1.ConditionFalse, "DistroUnresolved", err.Error())
+		logger.V(1).Info("distro package not resolved", "reason", err.Error())
+		return
+	}
+	if _, err := r.resolveDigest(ctx, cp, source, caBundle, dockerConfig); err != nil {
+		logger.V(1).Info("distro package not resolved", "reason", err.Error())
+	}
 }
 
 // stageRegistryAccess reads the credentials and the certificates the registry needs, and returns

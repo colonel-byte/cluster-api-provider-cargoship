@@ -345,7 +345,7 @@ spec:
                     description: |-
                       ociRef is the package OCI reference, e.g. "oci://ghcr.io/example/k3s@sha256:...".
 
-                      A tag is resolved to a digest once, the first time a converge is started for it, and the
+                      A tag is resolved to a digest once, before the first converge for it, and the
                       digest is recorded in status.distro.digest. Every later converge pulls that digest, so a
                       tag that moves underneath a running cluster does not silently change what the fleet
                       converges to; change the reference to adopt it.
@@ -823,11 +823,11 @@ spec:
                   digest:
                     description: |-
                       digest is the digest of the package the fleet is converged to: the one the reference
-                      names, or the one a tag resolved to the first time a converge was started for it.
+                      names, or the one a tag resolved to, once, before the first converge for it.
 
                       It is the digest of the package's manifest, so the repository of ref followed by "@" and
-                      this value is a reference that can be pulled. It is empty until a converge has been
-                      started for the reference, and it does not move when a tag is republished; see
+                      this value is a reference that can be pulled. A new cluster's is filled in while its
+                      machines boot, and it does not move when a tag is republished; see
                       docs/agent/choice-distro-pinning.md.
                     maxLength: 256
                     type: string
