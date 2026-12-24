@@ -42,7 +42,7 @@ type RecordLister func(ctx context.Context, target string, opts distro.ListMirro
 // The tag is resolved to a digest later, the first time a converge is started for it, and
 // status.distro.digest is written then; see the Resolve call in reconcileNormal. Nothing here
 // asks the registry. That digest is kept, and every later converge pulls it, for as long as the
-// reference is the one it was resolved from; it is dropped when the reference changes. See
+// reference and spec.distro.arch are the ones it was resolved from. See
 // docs/agent/choice-distro-pinning.md.
 func distroSource(
 	ctx context.Context,
@@ -61,8 +61,9 @@ func distroSource(
 		return "", fmt.Errorf("spec.distro.ociRef is empty")
 	}
 
-	sameRef := cp.Status.Distro.Ref == ref
+	same := samePackage(cp, ref)
 	cp.Status.Distro.Ref = ref
+	cp.Status.Distro.Arch = cp.Spec.Distro.Arch
 	// Cleared rather than left stale, for the same reason the digest below is: a resource moved
 	// from a discovered package to an explicit reference must not keep reporting what the
 	// registry's record said. There is nothing to replace them with -- a reference says nothing
@@ -73,13 +74,19 @@ func distroSource(
 	cp.Status.Distro.AvailableVersions = nil
 	if digest, ok := digestOf(ref); ok {
 		cp.Status.Distro.Digest = digest
-	} else if !sameRef {
-		// Cleared rather than left stale: a reference that has changed must not keep reporting
-		// the digest the one before it resolved to as what is installed.
+	} else if !same {
+		// Cleared rather than left stale: a reference or architecture that has changed must not
+		// keep the digest the one before it resolved to.
 		cp.Status.Distro.Digest = ""
 	}
 
 	return ref, nil
+}
+
+// samePackage reports whether the digest in status was resolved for ref and the architecture the
+// spec asks for now. Both, because the digest is one architecture's manifest and not the index's.
+func samePackage(cp *controlplanev1.CargoshipControlPlane, ref string) bool {
+	return cp.Status.Distro.Ref == ref && cp.Status.Distro.Arch == cp.Spec.Distro.Arch
 }
 
 // discoverDistro resolves spec.distro.registry and spec.distro.name into the reference the
@@ -126,13 +133,14 @@ func discoverDistro(
 	// --tag is still pullable from it.
 	ref := fmt.Sprintf("oci://%s/%s:%s", target, record.Name, record.Version)
 
-	if cp.Status.Distro.Ref != ref {
+	if !samePackage(cp, ref) {
 		// A different package than the one the digest was resolved from. The record's own digest
 		// is no substitute: it is computed over the package's contents, and is not a reference
 		// anything can pull. See choice-distro-pinning.md.
 		cp.Status.Distro.Digest = ""
 	}
 	cp.Status.Distro.Ref = ref
+	cp.Status.Distro.Arch = src.Arch
 	cp.Status.Distro.RecordDigest = record.Digest
 	// Both read off the record rather than out of the package, which is the only reason they can
 	// be filled in at all before a pull: nothing else here loads the package, and these two

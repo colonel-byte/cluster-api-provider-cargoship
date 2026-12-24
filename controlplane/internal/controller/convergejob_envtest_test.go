@@ -249,6 +249,37 @@ func TestReconcilePinsThePackageWhenAConvergeStarts(t *testing.T) {
 	}
 }
 
+// TestReconcileResolvesAgainForAnotherArchitecture covers a corrected spec.distro.arch: the
+// recorded digest is the other architecture's manifest, and keeping it would install that one.
+func TestReconcileResolvesAgainForAnotherArchitecture(t *testing.T) {
+	f := newFixture(t)
+	f.setVersionAndPackage(t, f.cp.Spec.Version, "oci://registry.test/k3s:v1.34.1")
+	f.grow(t, 1)
+
+	var arches []string
+	f.r.Resolve = func(ctx context.Context, source string, opts converge.ResolveOptions) (string, string, error) {
+		arches = append(arches, opts.Architecture)
+		return stubResolve(ctx, source, opts)
+	}
+	f.reconcile(t)
+	f.waitForConverge(t)
+	f.reconcile(t)
+
+	f.cp.Spec.Distro.Arch = "arm64"
+	if err := f.c.Update(t.Context(), f.cp); err != nil {
+		t.Fatalf("changing the architecture: %v", err)
+	}
+	f.addWorker(t, "10.0.0.10")
+	f.reconcile(t)
+
+	if len(arches) != 2 || arches[1] != "arm64" {
+		t.Errorf("resolved for architectures %q, want a second resolution for arm64", arches)
+	}
+	if got := f.cp.Status.Distro.Arch; got != "arm64" {
+		t.Errorf("status.distro.arch = %q, want arm64", got)
+	}
+}
+
 func TestReconcileStartsNoConvergeForAPackageItCannotResolve(t *testing.T) {
 	f := newFixture(t)
 	f.setVersionAndPackage(t, f.cp.Spec.Version, "oci://registry.test/k3s:v1.34.1")

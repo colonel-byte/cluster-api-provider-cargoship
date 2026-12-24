@@ -509,6 +509,11 @@
         "distro": {
           "description": "distro records what was actually converged to, as opposed to what was asked for.",
           "properties": {
+            "arch": {
+              "description": "arch is the spec.distro.arch that digest was resolved for. The digest names one\narchitecture's manifest, so changing spec.distro.arch resolves the reference again.",
+              "maxLength": 32,
+              "type": "string"
+            },
             "availableVersions": {
               "description": "availableVersions are the other versions of this package the registry holds a published\nrecord of, newest first.\n\nAdvertisement, not intent: nothing here moves a cluster. It is what makes an upgrade a\ndecision an operator can make from `kubectl get cargoshipcontrolplane -o yaml` rather\nthan by reading a registry themselves, and it is set only for a package discovered\nthrough registry and name.",
               "items": {

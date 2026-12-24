@@ -637,6 +637,12 @@ type DistroStatus struct {
 	// +kubebuilder:validation:MaxLength=256
 	Digest string `json:"digest,omitempty"`
 
+	// arch is the spec.distro.arch that digest was resolved for. The digest names one
+	// architecture's manifest, so changing spec.distro.arch resolves the reference again.
+	// +optional
+	// +kubebuilder:validation:MaxLength=32
+	Arch string `json:"arch,omitempty"`
+
 	// recordDigest is the package content digest the registry's own record claims, set only when
 	// the package was discovered through registry and name.
 	//

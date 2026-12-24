@@ -731,6 +731,12 @@ spec:
                 description: distro records what was actually converged to, as opposed
                   to what was asked for.
                 properties:
+                  arch:
+                    description: |-
+                      arch is the spec.distro.arch that digest was resolved for. The digest names one
+                      architecture's manifest, so changing spec.distro.arch resolves the reference again.
+                    maxLength: 32
+                    type: string
                   availableVersions:
                     description: |-
                       availableVersions are the other versions of this package the registry holds a published

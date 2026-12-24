@@ -2,7 +2,7 @@
 
 `spec.distro.ociRef` may name a tag. The first time a converge is started for it, the controller resolves the tag to a digest, records the digest in `status.distro.digest`, and hands the converge Job the reference pinned to it. Every later converge for the same reference pulls that digest. A package rebuilt and republished behind the same tag changes nothing: no converge starts, and a converge that starts for another reason - a machine added - installs what the fleet already runs.
 
-**Change the reference to adopt a new package.** A new tag or a digest both work, and either drops the recorded digest.
+**Change the reference to adopt a new package.** A new tag or a digest both work, and either drops the recorded digest. So does changing `spec.distro.arch`, because the digest is one architecture's manifest; `status.distro.arch` records which.
 
 ## Why it is resolved once rather than every time
 
