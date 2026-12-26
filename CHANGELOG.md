@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.16.1](https://github.com/colonel-byte/cluster-api-provider-cargoship/compare/v0.16.0...v0.16.1) (2026-12-26)
+
+
+### Miscellaneous
+
+* **deps:** update module github.com/go-openapi/errors to v0.23.0 ([#355](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/355)) ([dfd26bc](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/dfd26bcc35b57d6fea914f7520b7bc29fcbaf8fb))
+* **deps:** update module github.com/huandu/xstrings to v1.7.0 ([#359](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/359)) ([351cbe9](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/351cbe9df5d62759e34836ec65bf9407d96ed2a5))
+* **deps:** update module github.com/onsi/ginkgo/v2 to v2.40.3 ([#356](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/356)) ([58afd96](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/58afd96b692e4f6ece593eef12af440d6fe8b224))
+
 ## [0.16.0](https://github.com/colonel-byte/cluster-api-provider-cargoship/compare/v0.15.0...v0.16.0) (2026-12-24)
 
 
