@@ -485,7 +485,7 @@ github.com/go-openapi/go-yaml/parser/internal/group
 github.com/go-openapi/go-yaml/parser/internal/key
 github.com/go-openapi/go-yaml/parser/internal/probe
 github.com/go-openapi/go-yaml/token
-# github.com/go-openapi/jsonpointer v1.0.4
+# github.com/go-openapi/jsonpointer v1.0.5
 ## explicit; go 1.26.0
 github.com/go-openapi/jsonpointer
 github.com/go-openapi/jsonpointer/jsonname
@@ -519,7 +519,7 @@ github.com/go-openapi/runtime/server-middleware/negotiate/header
 # github.com/go-openapi/spec v1.0.4
 ## explicit; go 1.26.0
 github.com/go-openapi/spec
-# github.com/go-openapi/strfmt v0.28.2
+# github.com/go-openapi/strfmt v0.29.0
 ## explicit; go 1.26.0
 github.com/go-openapi/strfmt
 github.com/go-openapi/strfmt/internal/bsonlite
