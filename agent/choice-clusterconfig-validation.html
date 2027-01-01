@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-3f98320f.js";
+            window.path_to_searchindex_js = "../searchindex-15b1d787.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-8d058433.js"></script>
@@ -212,6 +212,7 @@
 <p>The fields this provider does own in its own schema are guarded there, where the API server can reject them on <code>kubectl apply</code>:</p>
 <ul>
 <li><code>spec.apply.workerConcurrent</code> matches a count or a percentage. Nothing in this repository parses it - cargoship does, as it sizes each phase’s batches - so without the pattern a typo lands part way through an apply with earlier phases already applied to hosts.</li>
+<li><code>spec.apply.uploadLimit</code> matches a number with an optional <code>B</code>, <code>KB</code>/<code>KiB</code>, <code>MB</code>/<code>MiB</code>, <code>GB</code>/<code>GiB</code> or <code>TB</code>/<code>TiB</code> suffix. Cargoship parses it as it builds the phase manager, which is after the package has been pulled, so without the pattern a typo costs a pull before it is reported. The pattern is narrower than what cargoship’s parser takes - that one ignores case and knows more units - on purpose: everything it admits parses.</li>
 <li><code>spec.version</code> requires the leading <code>v</code> and a <code>major.minor.patch</code>, with anything after it allowed, because a distro package’s build suffix is part of the version it installs: <code>v1.31.2+k3s1</code>.</li>
 <li><code>spec.distro.registry</code> may not contain <code>://</code>. It is a host with an optional path prefix; a scheme there builds a reference like <code>oci://https://registry/...</code> and keys the pull credentials under a host of <code>https:</code>.</li>
 </ul>

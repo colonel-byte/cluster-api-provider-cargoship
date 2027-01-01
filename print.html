@@ -38,7 +38,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-3f98320f.js";
+            window.path_to_searchindex_js = "searchindex-15b1d787.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-8d058433.js"></script>
@@ -252,7 +252,7 @@ spec:
         kind: VSphereMachineTemplate
         name: fleet-cp
   clusterConfig:
-    # cargoship's own spec.config, verbatim: tlsSan, trust, registries, profiles, values.
+    # cargoship's own spec.config, verbatim: tlsSan, trust, images, registries, profiles, values.
     values:
       cni: cilium
     profiles:
@@ -264,9 +264,16 @@ spec:
     modifyHosts: true
     modifyFirewall: true
     labelNodes: true
+    # Optional. Cap what the converge uploads per second, across the whole fleet:
+    #   uploadLimit: 4MiB
+    # And how a restarted node is checked before the next one goes down - these are the defaults:
+    #   nodeReady:
+    #     intervalSeconds: 10
+    #     passes: 3
 </code></pre>
 <p>Workers come from an ordinary <code>MachineDeployment</code> pointing at a <code>CargoshipConfigTemplate</code>. <strong>The deployment’s name is the cargoship profile</strong>, so the <code>gpu</code> deployment below picks up the <code>gpu</code> profile above - its node labels, taints, firewall rules and concurrency - with nothing else to wire together. From a <a href="#composing-a-clusterclass"><code>ClusterClass</code></a> it is the machine-deployment class name instead, because Cluster API generates the object’s name and carries the class in a label.</p>
 <p>A K3s package needs a shared datastore for more than one controller: <code>cluster-init: true</code> or <code>datastore-endpoint</code> under its <code>spec.config.engine.config</code>, either written there or set through <code>clusterConfig.values</code> where the package maps or templates it. K3s otherwise defaults to SQLite, which a second controller cannot join, so a new cluster with <code>replicas</code> above one and neither key is refused on the <code>Converged</code> condition before any host is touched. RKE2 always runs etcd and needs neither.</p>
+<p>A package that lists kernel modules under its <code>spec.config.os.kernel</code> has them enabled by the converge, and <strong>a host missing one is rebooted</strong>. Hosts go one at a time, a host already in the cluster is drained first and has to be <code>Ready</code> again before the next goes down, and no controller is rebooted while another is down. That includes a fleet that is already running: converges before cargoship v0.50.0 never enabled the modules, so the first converge after upgrading this provider drains and reboots every host whose image does not already carry <code>/etc/modules-load.d/&lt;module&gt;.conf</code> for each one. Each host’s drain, reboot and return to <code>Ready</code> has to fit inside <code>spec.apply.timeoutSeconds</code> where that is set.</p>
 <p><code>spec.controlPlaneEndpoint.host</code> reaches the package as well as the inventory. The converge writes it to cargoship’s <code>spec.config.loadbalancer</code> - a <code>loadbalancer</code> in <code>clusterConfig</code> is ignored, because the endpoint is the Cluster API contract field for it - and an install-time template inside the package reads the same address as <code>{{ .Cluster.LoadBalancer }}</code>. So a package carrying its own kube-vip static pod advertises exactly the endpoint this control plane publishes, with the address written once and nothing to reconcile. Set it even for a single controller: with <code>controlPlaneEndpoint</code> empty the controller falls back to the first control-plane machine’s address, which is right for one node and hands such a package a node IP to advertise as a VIP.</p>
 <h2 id="how-it-differs-from-kubeadmcontrolplane"><a class="header" href="#how-it-differs-from-kubeadmcontrolplane">How it differs from KubeadmControlPlane</a></h2>
 <div class="table-wrapper">
@@ -1447,6 +1454,7 @@ kubectl delete -f out/envtest-crds/
 <p>The fields this provider does own in its own schema are guarded there, where the API server can reject them on <code>kubectl apply</code>:</p>
 <ul>
 <li><code>spec.apply.workerConcurrent</code> matches a count or a percentage. Nothing in this repository parses it - cargoship does, as it sizes each phase’s batches - so without the pattern a typo lands part way through an apply with earlier phases already applied to hosts.</li>
+<li><code>spec.apply.uploadLimit</code> matches a number with an optional <code>B</code>, <code>KB</code>/<code>KiB</code>, <code>MB</code>/<code>MiB</code>, <code>GB</code>/<code>GiB</code> or <code>TB</code>/<code>TiB</code> suffix. Cargoship parses it as it builds the phase manager, which is after the package has been pulled, so without the pattern a typo costs a pull before it is reported. The pattern is narrower than what cargoship’s parser takes - that one ignores case and knows more units - on purpose: everything it admits parses.</li>
 <li><code>spec.version</code> requires the leading <code>v</code> and a <code>major.minor.patch</code>, with anything after it allowed, because a distro package’s build suffix is part of the version it installs: <code>v1.31.2+k3s1</code>.</li>
 <li><code>spec.distro.registry</code> may not contain <code>://</code>. It is a host with an optional path prefix; a scheme there builds a reference like <code>oci://https://registry/...</code> and keys the pull credentials under a host of <code>https:</code>.</li>
 </ul>
