@@ -1,5 +1,54 @@
 # Changelog
 
+## [0.17.0](https://github.com/colonel-byte/cluster-api-provider-cargoship/compare/v0.16.0...v0.17.0) (2027-01-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* **controlplane:** update cargoship to v0.50.0 and expose its upload limit and node-ready settings ([#388](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/388))
+
+### Features
+
+* **controlplane:** update cargoship to v0.50.0 and expose its upload limit and node-ready settings ([#388](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/388)) ([b6c7469](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/b6c7469a8a3f390a67c8a0d377136e72b4673326))
+
+
+### Miscellaneous
+
+* **deps:** update module dario.cat/mergo to v1.1.0 ([#363](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/363)) ([73e9b70](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/73e9b703b8a0c37d6bfd75d6d39dc4255c53ba85))
+* **deps:** update module github.com/bodgit/sevenzip to v1.6.10 ([#379](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/379)) ([79709a3](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/79709a3d9bc399c945ca6026e78a8091e81e401b))
+* **deps:** update module github.com/bodgit/sevenzip to v1.6.11 ([#384](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/384)) ([d39a9ee](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/d39a9eeb469d1d7a4152fdfa2bce72d7970d8cc6))
+* **deps:** update module github.com/bodgit/sevenzip to v1.6.6 ([#360](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/360)) ([e755587](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/e755587c5a58bd14abf7373cf87cce0961e57889))
+* **deps:** update module github.com/bodgit/sevenzip to v1.6.7 ([#362](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/362)) ([a19b7b1](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/a19b7b10f9c8714ba8b8976e019597067f8ca4fa))
+* **deps:** update module github.com/buger/jsonparser to v1.8.0 ([#365](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/365)) ([ac1edc8](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/ac1edc8dbc4131b8e70656d6f366c123e6a49f2e))
+* **deps:** update module github.com/go-errors/errors to v1.5.3 ([#385](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/385)) ([7b2ee46](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/7b2ee46530995e4476b5e2fa78ff2abbd79c170d))
+* **deps:** update module github.com/go-openapi/analysis to v1.1.0 ([#364](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/364)) ([78d9fdf](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/78d9fdfd9cdd3e32969730d902ff7cd16312e04b))
+* **deps:** update module github.com/go-openapi/errors to v0.23.0 ([#355](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/355)) ([dfd26bc](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/dfd26bcc35b57d6fea914f7520b7bc29fcbaf8fb))
+* **deps:** update module github.com/go-openapi/go-yaml to v0.2.1 ([#389](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/389)) ([abfca78](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/abfca78f933518c8cead6f3e8308e514c58dbd1b))
+* **deps:** update module github.com/go-openapi/go-yaml to v0.2.1 ([#389](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/389)) ([573c993](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/573c99312f7507ba04d54860c47f9825d6c4a2ad))
+* **deps:** update module github.com/go-openapi/validate to v1.2.0 ([#369](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/369)) ([5edc38a](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/5edc38ab97618896f91c2c2513e60c857dc3d232))
+* **deps:** update module github.com/go-openapi/validate to v1.2.2 ([#378](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/378)) ([e2b2085](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/e2b2085fa6d1a7979e49a645dbf2a549c92f69f7))
+* **deps:** update module github.com/huandu/xstrings to v1.7.0 ([#359](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/359)) ([351cbe9](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/351cbe9df5d62759e34836ec65bf9407d96ed2a5))
+* **deps:** update module github.com/huandu/xstrings to v1.7.2 ([#371](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/371)) ([fc0ccb0](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/fc0ccb03f17e1027f1d8930d30d2d07a859385be))
+* **deps:** update module github.com/huandu/xstrings to v1.8.1 ([#374](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/374)) ([e08537b](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/e08537b1e301aeab02d5a035a17a44bceef6ec2e))
+* **deps:** update module github.com/nwaples/rardecode/v2 to v2.4.7 ([#373](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/373)) ([bf1708d](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/bf1708d3d7c0ae9ae7ef56e36adbedc1fd0f93f1))
+* **deps:** update module github.com/nwaples/rardecode/v2 to v2.4.8 ([#382](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/382)) ([002a2fe](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/002a2fe0d90cde190d7c10860b432e646b1f9e36))
+* **deps:** update module github.com/onsi/ginkgo/v2 to v2.40.3 ([#356](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/356)) ([58afd96](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/58afd96b692e4f6ece593eef12af440d6fe8b224))
+* **deps:** update module github.com/onsi/ginkgo/v2 to v2.40.4 ([#361](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/361)) ([70bd25c](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/70bd25c3748716ab27b0c20dfd2f46e4c2f9fbc0))
+* **deps:** update module github.com/onsi/ginkgo/v2 to v2.40.5 ([#367](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/367)) ([96af655](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/96af6557014f912afdf2682859eab3f90e9f08c7))
+* **deps:** update module github.com/onsi/ginkgo/v2 to v2.41.0 ([#370](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/370)) ([37b1e11](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/37b1e119509f9ceed312148614b13d132ad4f649))
+* **deps:** update module github.com/onsi/ginkgo/v2 to v2.41.1 ([#375](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/375)) ([0ae8c24](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/0ae8c24d96ca12b478091c5d09446eaee598368d))
+* **deps:** update module github.com/onsi/ginkgo/v2 to v2.41.2 ([#386](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/386)) ([1347b0a](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/1347b0aacbf783beb262936e16ec1f0d612e94e8))
+* **deps:** update module github.com/onsi/gomega to v1.47.5 ([#357](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/357)) ([3371147](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/33711479b8f6696740df862aee11c74ba99caedf))
+* **deps:** update module github.com/onsi/gomega to v1.47.7 ([#376](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/376)) ([ee090b2](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/ee090b283ee3127c148fcdbfd06204de5f58dfb6))
+* **deps:** update module github.com/onsi/gomega to v1.47.8 ([#368](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/368)) ([b09430b](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/b09430b9d4a67545ca6820c5fdb854e059b31d04))
+* **deps:** update openapi ([#366](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/366)) ([7d68340](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/7d683405196ef7b021b25af0a20fe253afb8bced))
+* **deps:** update openapi ([#372](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/372)) ([68589f1](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/68589f18aa627ef08d6dc45134bd0b687fba426f))
+* **deps:** update openapi ([#377](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/377)) ([0fd0a11](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/0fd0a110d50c5c6cb47d748ff4432c3da3a5b08e))
+* **deps:** update openapi ([#380](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/380)) ([f8c2b44](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/f8c2b4463d234800ae409b3b90e946e67053e2ad))
+* **deps:** update openapi ([#383](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/383)) ([d6f68d3](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/d6f68d379d05ddb896b151fe22cf33b0fa148a0a))
+* **deps:** update openapi ([#387](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/387)) ([468592e](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/468592e3573aceca3529719817c7bf5dad0d2755))
+* **deps:** update openapi to v0.32.0 ([#381](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/381)) ([f691443](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/f691443d5f46abd8c322b0e818e16fb54322c327))
+
 ## [0.16.0](https://github.com/colonel-byte/cluster-api-provider-cargoship/compare/v0.15.0...v0.16.0) (2026-12-24)
 
 
