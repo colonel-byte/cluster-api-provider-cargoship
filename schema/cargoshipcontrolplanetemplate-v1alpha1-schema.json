@@ -82,11 +82,35 @@
                       "description": "modifyHosts lets cargoship write every node into each host's /etc/hosts.",
                       "type": "boolean"
                     },
+                    "nodeReady": {
+                      "description": "nodeReady is how a node has to look after its engine restarts, or after a reboot for a\nkernel module, before the converge moves on to the next one.",
+                      "properties": {
+                        "intervalSeconds": {
+                          "description": "intervalSeconds is the time between two checks. Zero takes cargoship's own default, which\nis 10.",
+                          "format": "int32",
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "passes": {
+                          "description": "passes is how many checks in a row have to find the node Ready. One that does not starts\nthe count again. Zero takes cargoship's own default, which is 3.",
+                          "format": "int32",
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
                     "timeoutSeconds": {
-                      "description": "timeoutSeconds bounds the retry loops inside each phase. Zero takes cargoship's own\ndefault, which is 15 minutes.\n\nThis is not a budget for the whole converge: it is how long one phase waits for one host to\nget where it is going. Nothing in this controller bounds the total, on purpose -- a machine\nthat takes eleven minutes to boot is not an error, and the reconcile that is waiting for it\ncosts nothing.",
+                      "description": "timeoutSeconds bounds each step of a phase: how long one batch of hosts may spend on it, and\nhow long a retry loop inside it keeps trying. A command still running when it passes is\ninterrupted and the converge fails, so set it above the slowest drain, package install or\nreboot the fleet has rather than near the usual one. Uploading files and images is not\nlimited by it.\n\nZero sets no limit on a step, and leaves the retry loops on cargoship's own default, which\nis 15 minutes.\n\nThis is not a budget for the whole converge: every batch of every step gets all of it.\nNothing in this controller bounds the total, on purpose -- a machine that takes eleven\nminutes to boot is not an error, and the reconcile that is waiting for it costs nothing.",
                       "format": "int32",
                       "minimum": 0,
                       "type": "integer"
+                    },
+                    "uploadLimit": {
+                      "description": "uploadLimit caps how much the converge uploads per second, across all hosts together, as a\nsize such as 512KiB, 4MiB or 1GiB. A bare number is bytes. Empty or 0 is no limit. Only\nfile uploads count; commands and their output do not.\n\nChanging it re-converges the fleet, as every field here does.",
+                      "maxLength": 16,
+                      "pattern": "^[0-9]+(\\.[0-9]+)? ?([KMGT]i?B|B)?$",
+                      "type": "string"
                     },
                     "workerConcurrent": {
                       "description": "workerConcurrent is the worker batch size, a count (\"5\") or a percentage (\"25%\").\n\nNothing in this repository parses it; cargoship does, as it sizes each phase's batches. So\nan unguarded typo here is found part way through an apply, with earlier phases already\napplied to hosts, which is the one failure in a converge that is worth a schema rule\ninstead.",

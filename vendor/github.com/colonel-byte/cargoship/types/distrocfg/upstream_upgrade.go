@@ -25,13 +25,14 @@ import (
 	"github.com/colonel-byte/cargoship/api/colonel-byte.dev/v1alpha1/distro"
 	"github.com/colonel-byte/cargoship/config"
 	"github.com/colonel-byte/cargoship/pkg/utils"
+	configurer "github.com/colonel-byte/cargoship/types/os"
 	"github.com/zarf-dev/zarf/src/pkg/logger"
 )
 
 // kubeadmPackagePath finds the staged kubeadm package file for host's package manager and
 // architecture. kubeadm must install and run before kubelet/kubectl are touched, so it needs
 // its own lookup rather than reusing the full-package-set install the shared upgrade phase
-// already runs right after this step.
+// runs after this step.
 func kubeadmPackagePath(dis distro.Distro, host *cluster.Host, pkgManager string) (string, error) {
 	rawArch, err := host.Arch()
 	if err != nil {
@@ -69,7 +70,7 @@ func dnfVersionlockPresent(host *cluster.Host) error {
 // error rather than absent tooling.
 func unholdKubeadm(ctx context.Context, host *cluster.Host, pkgManager string) error {
 	return unholdKubeadmUsing(ctx, host, pkgManager, dnfVersionlockPresent, func(h *cluster.Host, cmd string) error {
-		return h.SudoExec(cmd)
+		return configurer.ExecOnceDpkgIsFree(ctx, h, cmd)
 	})
 }
 
@@ -88,8 +89,9 @@ func unholdKubeadmUsing(ctx context.Context, host *cluster.Host, pkgManager stri
 	return run(host, "dnf versionlock delete kubeadm")
 }
 
-// PreStartUpgrade runs kubeadm's own upgrade sequence between the shared upgrade phase's package
-// install and service restart steps. kubeadm, unlike rke2/k3s, refuses to move the control plane
+// PreStartUpgrade runs kubeadm's own upgrade sequence before the shared upgrade phase drains the
+// node, while the old kubelet still runs: the kubelet is what restarts the static control plane
+// pods, and it may never be newer than the API server. kubeadm, unlike rke2/k3s, refuses to move the control plane
 // forward on a plain kubelet restart -- it must install the new kubeadm binary and run its own
 // upgrade command first, and the first controller runs a different command than every other node.
 func (d *Upstream) PreStartUpgrade(ctx context.Context, host *cluster.Host, dis distro.Distro) error {
@@ -106,22 +108,22 @@ func (d *Upstream) PreStartUpgrade(ctx context.Context, host *cluster.Host, dis 
 	if err := unholdKubeadm(ctx, host, pkgManager); err != nil {
 		return fmt.Errorf("unholding kubeadm: %w", err)
 	}
-	if err := host.Configurer.InstallPackage(host, path); err != nil {
+	if err := host.Configurer.InstallPackage(ctx, host, path); err != nil {
 		return fmt.Errorf("installing new kubeadm: %w", err)
 	}
 
 	if host.Metadata.IsLeader {
-		if _, err := host.SudoExecOutput("kubeadm upgrade plan"); err != nil {
+		if _, err := host.SudoExecOutputContext(ctx, "kubeadm upgrade plan"); err != nil {
 			return fmt.Errorf("kubeadm upgrade plan: %w", err)
 		}
 		target := strings.TrimPrefix(dis.Spec.Version, "v")
-		if _, err := host.SudoExecOutput(fmt.Sprintf("kubeadm upgrade apply v%s -y", target)); err != nil {
+		if err := runKubeadm(ctx, host, fmt.Sprintf("kubeadm upgrade apply v%s -y", target)); err != nil {
 			return fmt.Errorf("kubeadm upgrade apply: %w", err)
 		}
 		return nil
 	}
 
-	if _, err := host.SudoExecOutput("kubeadm upgrade node"); err != nil {
+	if err := runKubeadm(ctx, host, "kubeadm upgrade node"); err != nil {
 		return fmt.Errorf("kubeadm upgrade node: %w", err)
 	}
 	return nil

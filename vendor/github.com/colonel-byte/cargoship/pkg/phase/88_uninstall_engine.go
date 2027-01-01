@@ -31,6 +31,7 @@ import (
 
 	"github.com/colonel-byte/cargoship/api/colonel-byte.dev/v1alpha1/cluster"
 	"github.com/colonel-byte/cargoship/api/colonel-byte.dev/v1alpha1/distro"
+	"github.com/colonel-byte/cargoship/pkg/firewall"
 	"github.com/colonel-byte/cargoship/types/distrocfg"
 	"github.com/zarf-dev/zarf/src/pkg/logger"
 )
@@ -74,8 +75,8 @@ func (p *UninstallEngine) Run(ctx context.Context) error {
 		"uninstalling engine files",
 		p.hosts,
 		p.WorkerConcurrent,
-		p.stopService,
-		p.uninstallNode,
+		// a service that will not stop is no reason to leave the engine's files behind
+		everyStep(p.stopService, p.uninstallNode),
 	)
 }
 
@@ -122,8 +123,7 @@ func (p *UninstallEngine) uninstallNode(ctx context.Context, h *cluster.Host) er
 						packages = append(packages, output)
 					}
 					if !d.IsDir() && debPre.MatchString(d.Name()) {
-						cmd := fmt.Sprintf(`dpkg-deb --show --showformat="${Package}" %s/%s`, folder, d.Name())
-						output, err := h.Sudo().ExecOutput(cmd)
+						output, err := debPackageName(h, folder+"/"+d.Name())
 						if err != nil {
 							logger.From(ctx).Warn("walking", "error", err, "output", output)
 						}
@@ -148,8 +148,17 @@ func (p *UninstallEngine) uninstallNode(ctx context.Context, h *cluster.Host) er
 	}
 
 	if len(pkg) > 0 {
+		// apt removes a held package when told to, but a dnf lock outlives the package it names.
+		if err := unholdRPMPackages(ctx, h, pkg); err != nil {
+			logger.From(ctx).Warn("failed to release the package locks", "host", h, "error", err)
+		}
 		if err := h.Configurer.UninstallPackage(h, pkg...); err != nil {
 			logger.From(ctx).Warn("got", "error", err)
+		}
+	}
+	if c, ok := p.Distro.(distrocfg.PostUninstallCleaner); ok {
+		if err := c.PostUninstallClean(h); err != nil {
+			logger.From(ctx).Warn("failed to clean up after the removed packages", "host", h, "error", err)
 		}
 	}
 
@@ -167,6 +176,10 @@ func (p *UninstallEngine) uninstallNode(ctx context.Context, h *cluster.Host) er
 	p.cleanManagedDirs(ctx, h)
 	p.cleanUploadManifest(ctx, h)
 
+	// Every step above only warns, so a host that dropped out part way would pass as reset.
+	if err := h.SudoExec("true"); err != nil {
+		return fmt.Errorf("%s stopped answering during the reset, so it may be only partly removed: %w", h, err)
+	}
 	return nil
 }
 
@@ -200,14 +213,14 @@ func (p *UninstallEngine) cleanManagedDirs(ctx context.Context, h *cluster.Host)
 		return
 	}
 
-	// Remove stale or all managed files in managed directories
-	if err := distrocfg.RemoveStaleFiles(h, p.Distro.ManagedDirs(), nil); err != nil {
+	// Everything the record names goes, before the directory holding the record does
+	if err := distrocfg.RemoveStaleFiles(h, nil); err != nil {
 		logger.From(ctx).Warn("failed to remove managed files", "host", h, "error", err)
 	}
 
-	// Remove directories wholly owned by cargoship (non-globbed ManagedDirs)
+	// Remove directories wholly owned by cargoship
 	for _, md := range p.Distro.ManagedDirs() {
-		if md.Glob != "" || md.Path == "" {
+		if md.Path == "" {
 			continue
 		}
 		if pathExists(h, md.Path) {
@@ -215,6 +228,13 @@ func (p *UninstallEngine) cleanManagedDirs(ctx context.Context, h *cluster.Host)
 				logger.From(ctx).Warn("failed to remove managed dir", "host", h, "path", md.Path, "error", err)
 			}
 		}
+	}
+
+	// The state directory holds the nftables ruleset, so the include naming it has to go first.
+	if err := firewall.RemoveNftablesInclude(h); err != nil {
+		logger.From(ctx).Warn("keeping the state dir, the host's nftables config still includes a file in it",
+			"host", h, "path", distrocfg.StateDir, "error", err)
+		return
 	}
 
 	// Always ensure /etc/cargoship state dir is cleaned if present

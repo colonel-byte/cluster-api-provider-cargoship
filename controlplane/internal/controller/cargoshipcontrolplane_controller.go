@@ -411,6 +411,9 @@ func (r *CargoshipControlPlaneReconciler) reconcileNormal(
 			ControlPlaneReplicas:    replicas,
 			ControlPlaneInitialized: initialized,
 			Timeout:                 time.Duration(cp.Spec.Apply.TimeoutSeconds) * time.Second,
+			UploadLimit:             cp.Spec.Apply.UploadLimit,
+			NodeReadyInterval:       time.Duration(cp.Spec.Apply.NodeReady.IntervalSeconds) * time.Second,
+			NodeReadyPasses:         int(cp.Spec.Apply.NodeReady.Passes),
 		})
 	})
 

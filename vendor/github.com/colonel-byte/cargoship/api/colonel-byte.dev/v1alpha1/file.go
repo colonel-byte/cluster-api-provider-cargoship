@@ -29,6 +29,7 @@ import (
 	"strings"
 
 	"github.com/colonel-byte/cargoship/api"
+	"github.com/invopop/jsonschema"
 )
 
 // File defines a file shared by the distro and cluster APIs.
@@ -41,7 +42,7 @@ type File struct {
 	ExtractPath string `json:"extractPath,omitempty"`
 	// Group is the group that owns the file.
 	Group string `json:"group,omitempty"`
-	// Layer names which layer of an oci:// source to take, by its org.opencontainers.image.title annotation. It is required when the artifact carries more than one layer, and is ignored for every other kind of source. Combine it with extractPath when the layer it names is itself an archive.
+	// Layer names which layer of an oci:// source to take, by its org.opencontainers.image.title annotation or its digest. It is required when the artifact carries more than one layer, and is ignored for every other kind of source. Combine it with extractPath when the layer it names is itself an archive.
 	Layer string `json:"layer,omitempty"`
 	// Name identifies the file entry. It is not the file name on disk.
 	Name string `json:"name,omitempty"`
@@ -95,19 +96,38 @@ type BinarySelector struct {
 	Profile string `json:"profile,omitempty" jsonschema:"enum=worker,enum=controller"`
 	// Package selects which install method receives this file: rpm, apt, or binary.
 	Package string `json:"package,omitempty" jsonschema:"enum=rpm,enum=apt,enum=binary"`
-	// Arch lists the CPU architectures this file applies to. An empty list means every architecture the package targets.
+	// Arch lists the CPU architectures this file applies to. An empty list means every architecture the package targets. So does noarch on its own, which also lets a multi-platform oci:// source be used: cargoship checks that the file is the same on each of the package's architectures the source offers.
 	Arch api.Arches `json:"arch,omitempty"`
 	// When is an optional values path (e.g. ".tools.etcdctl.enabled") gating whether this file is uploaded.
 	When string `json:"when,omitempty"`
 }
 
-// MatchesArch reports whether this selector applies to arch. An empty Arch list matches every
-// architecture, mirroring how an empty Profile matches every profile.
+// JSONSchemaExtend accepts either a list of architectures or noarch on its own.
+func (BinarySelector) JSONSchemaExtend(s *jsonschema.Schema) {
+	prop, ok := s.Properties.Get("arch")
+	if !ok {
+		return
+	}
+	one := uint64(1)
+	prop.OneOf = []*jsonschema.Schema{
+		{Ref: prop.Ref},
+		{
+			Type:     "array",
+			Items:    &jsonschema.Schema{Type: "string", Enum: []any{string(api.ArchNone)}},
+			MinItems: &one,
+			MaxItems: &one,
+		},
+	}
+	prop.Ref = ""
+}
+
+// MatchesArch reports whether this selector applies to arch. An empty Arch list and noarch match
+// every architecture, mirroring how an empty Profile matches every profile.
 func (s BinarySelector) MatchesArch(arch api.Arch) bool {
 	if len(s.Arch) == 0 {
 		return true
 	}
-	return slices.Contains(s.Arch, arch)
+	return slices.Contains(s.Arch, arch) || slices.Contains(s.Arch, api.ArchNone)
 }
 
 // ValidateSymlink rejects a symlink path cargoship cannot create for a file at target.

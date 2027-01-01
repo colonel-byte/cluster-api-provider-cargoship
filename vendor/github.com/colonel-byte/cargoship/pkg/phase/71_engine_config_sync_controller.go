@@ -35,7 +35,7 @@ func (p *EngineConfigSyncController) Title() string {
 
 // Explanation about the current phase, used for documentation generation
 func (p *EngineConfigSyncController) Explanation() string {
-	return "If the remote node is a controller and its engine config (registries/audit/pss) has drifted from the desired state, drain the node, stop the service, write the new config, start the service, and uncordon the node sequentially. Chart values are written in place instead, since the engine reconciles them without a restart"
+	return "If the remote node is a controller and its engine config (registries/audit/pss) has drifted from the desired state, drain the node, stop the service, write the new config, restart the container runtime if it is a service of its own, start the service, and uncordon the node sequentially. Chart values are written in place instead, since the engine reconciles them without a restart. A controller that is down goes first, and one that is down and whose config has not drifted stops the run before anything else is taken down"
 }
 
 // Prepare the phase
@@ -51,6 +51,9 @@ func (p *EngineConfigSyncController) Prepare(ctx context.Context, c *cluster.Clu
 	var mu sync.Mutex
 	var matched cluster.Hosts
 	if err := p.parallelDo(ctx, candidates, func(ctx context.Context, h *cluster.Host) error {
+		if err := p.checkPolicyRemoval(h); err != nil {
+			return err
+		}
 		if p.needsUpdate(ctx, h) {
 			mu.Lock()
 			matched = append(matched, h)
@@ -70,6 +73,9 @@ func (p *EngineConfigSyncController) Prepare(ctx context.Context, c *cluster.Clu
 
 // Run the phase
 func (p *EngineConfigSyncController) Run(ctx context.Context) error {
+	if err := p.checkOtherControllers(ctx, p.leader, p.Distro, p.hosts); err != nil {
+		return err
+	}
 	// ShouldRun only lets this phase reach Run when Prepare found hosts to sync, and the
 	// first thing done to each of them is a drain. Marking here rather than after a
 	// success is deliberate: a run that fails halfway has still changed the fleet.

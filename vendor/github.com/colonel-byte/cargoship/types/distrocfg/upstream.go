@@ -16,10 +16,12 @@ package distrocfg
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"path/filepath"
 	"regexp"
+	"strings"
 
 	"github.com/colonel-byte/cargoship/api/colonel-byte.dev/v1alpha1/cluster"
 	"github.com/colonel-byte/cargoship/api/colonel-byte.dev/v1alpha1/distro"
@@ -39,6 +41,10 @@ const (
 	// rather than taken as filepath.Dir of ConfigPath: a Config SetPath moved elsewhere would
 	// hand a recursive remove the parent of wherever it was moved to.
 	upstreamConfigDir = "/etc/kubernetes"
+
+	// upstreamAPIPort is kubeadm's default apiserver port. A join endpoint has to spell it out, where
+	// controlPlaneEndpoint falls back to it.
+	upstreamAPIPort = 6443
 
 	// upstreamServiceCIDR is kubeadm's default service subnet, used when the engine config does
 	// not set one. Unlike the pod subnet, kubeadm always has this default.
@@ -68,6 +74,8 @@ var (
 	_ ManifestApplier      = (*Upstream)(nil)
 	_ PreStartUpgrader     = (*Upstream)(nil)
 	_ PreUninstallResetter = (*Upstream)(nil)
+	_ PostUninstallCleaner = (*Upstream)(nil)
+	_ RuntimeRestarter     = (*Upstream)(nil)
 )
 
 func init() {
@@ -85,7 +93,7 @@ func init() {
 					Data:       "/var/lib/kubelet",
 					PackageDir: "/var/lib/kubernetes",
 					// kubeadm has no separate supervisor; a node joins through the apiserver.
-					Supervisor:        6443,
+					Supervisor:        upstreamAPIPort,
 					ServiceController: "kubelet",
 					ServiceWorker:     "kubelet",
 				},
@@ -156,26 +164,41 @@ func (d *Upstream) GetClusterCIDR(dis distro.Distro) []string {
 	return cidrs
 }
 
-// ConfigureEngine writes DesiredFiles' output to host: containerd's config, crictl.yaml,
-// registry hosts.toml, and the kubeadm-config.yaml this host's role needs. Unlike
-// RancherCommon.ConfigureEngine there is no already-running guard -- kubeadm-config.yaml is meant
-// to be rewritten every run (Bootstrap rewrites it again with the real join token right before
-// `kubeadm join`), so an unconditional overwrite is correct here, not a gap.
+// ConfigureEngine writes the kubeadm-config.yaml this host's role needs, and DesiredFiles' output on
+// a host that has yet to join. A node already in the cluster is left to the engine-config-sync phases,
+// which find the drift and pair the write with a drain and a restart: writing it here would hide the
+// drift from them, and containerd would go on running with the old config.
+//
+// kubeadm-config.yaml stays out of DesiredFiles because it names the host: the config sync renders
+// DesiredFiles once for the whole fleet and would write one node's file over all of them.
 func (d *Upstream) ConfigureEngine(ctx context.Context, host *cluster.Host, run cluster.RuntimeMeta, dis distro.Distro) error {
-	desired, err := d.DesiredFiles(ctx, host, run, dis)
+	if !d.IsBootstrapped(host) {
+		desired, err := d.DesiredFiles(ctx, host, run, dis)
+		if err != nil {
+			return err
+		}
+		for path, file := range desired {
+			if err := host.WriteFile(path, string(file.Content), file.Mode); err != nil {
+				return fmt.Errorf("writing %s: %w", path, err)
+			}
+		}
+	}
+
+	docs := []dig.Mapping{buildJoinConfiguration(host, run), buildKubeletConfiguration()}
+	if host.Metadata.IsLeader {
+		docs = []dig.Mapping{buildClusterConfiguration(ctx, dis, run), buildInitConfiguration(host), buildKubeletConfiguration()}
+	}
+	content, err := marshalYAMLDocs(docs...)
 	if err != nil {
 		return err
 	}
-
-	for path, file := range desired {
-		if err := host.WriteFile(path, string(file.Content), file.Mode); err != nil {
-			return fmt.Errorf("writing %s: %w", path, err)
-		}
+	if err := host.WriteFile(kubeadmConfigPath, string(content), modeConfigFile); err != nil {
+		return fmt.Errorf("writing %s: %w", kubeadmConfigPath, err)
 	}
 	return nil
 }
 
-// ensureRuntime enables the container runtime and leaves it running.
+// RestartRuntime enables the container runtime and starts it on the config now on the host.
 //
 // Unlike rke2 and k3s, whose agent embeds its own containerd and starts it, an upstream host
 // depends on a runtime cargoship installs from the package and nothing else brings up. Without it
@@ -190,15 +213,16 @@ func (d *Upstream) ConfigureEngine(ctx context.Context, host *cluster.Host, run 
 // containerd.service to enable yet. A worker shows this plainly -- its packages are not installed
 // until the controller is up.
 //
-// The service is enabled whether or not it is running, so a node that reboots comes back with a
-// runtime, and it is started only when it is not already up. Picking up a configuration change on
-// a cluster that is already bootstrapped belongs to the engine-config-sync phases, which is where
-// drift is detected; this is the lifecycle, not the drift.
-func (d *Upstream) ensureRuntime(ctx context.Context, host *cluster.Host) error {
+// containerd reads config.toml only when it starts, so one that is already running is restarted. That
+// is also what the engine-config-sync phases call this for. Containers outlive the restart.
+func (d *Upstream) RestartRuntime(ctx context.Context, host *cluster.Host) error {
 	if err := host.EnableService(ctx, containerdService); err != nil {
 		return fmt.Errorf("enabling %s: %w", containerdService, err)
 	}
 	if host.ServiceIsRunning(ctx, containerdService) {
+		if err := host.RestartService(ctx, containerdService); err != nil {
+			return fmt.Errorf("restarting %s: %w", containerdService, err)
+		}
 		return nil
 	}
 	if err := host.StartService(ctx, containerdService); err != nil {
@@ -210,7 +234,7 @@ func (d *Upstream) ensureRuntime(ctx context.Context, host *cluster.Host) error 
 // DesiredFiles returns the full set of engine config files this distro would write: containerd's
 // config.toml, crictl.yaml, and a hosts.toml plus any CA certificate per registry cargoship
 // configures a mirror, credential, or TLS setting for.
-func (d *Upstream) DesiredFiles(ctx context.Context, host *cluster.Host, run cluster.RuntimeMeta, dis distro.Distro) (map[string]DesiredFile, error) {
+func (d *Upstream) DesiredFiles(_ context.Context, _ *cluster.Host, run cluster.RuntimeMeta, dis distro.Distro) (map[string]DesiredFile, error) {
 	files := map[string]DesiredFile{}
 
 	configTOML, err := marshalTOML(buildContainerdConfig(dis))
@@ -259,18 +283,6 @@ func (d *Upstream) DesiredFiles(ctx context.Context, host *cluster.Host, run clu
 		files[upstreamPSSFilePath] = DesiredFile{Content: b, Mode: modeConfigFile}
 	}
 
-	var kubeadmDocs []dig.Mapping
-	if host.Metadata.IsLeader {
-		kubeadmDocs = []dig.Mapping{buildClusterConfiguration(ctx, dis, run), buildInitConfiguration(host), buildKubeletConfiguration()}
-	} else {
-		kubeadmDocs = []dig.Mapping{buildJoinConfiguration(host, run), buildKubeletConfiguration()}
-	}
-	kubeadmYAML, err := marshalYAMLDocs(kubeadmDocs...)
-	if err != nil {
-		return nil, err
-	}
-	files[kubeadmConfigPath] = DesiredFile{Content: kubeadmYAML, Mode: modeConfigFile}
-
 	if path, df, ok, err := DistroReleaseDesiredFile(dis, files); err != nil {
 		return nil, err
 	} else if ok {
@@ -280,11 +292,8 @@ func (d *Upstream) DesiredFiles(ctx context.Context, host *cluster.Host, run clu
 	return files, nil
 }
 
-// ManagedDirs returns the directories on a host cargoship prunes: the shared CA directory
-// registryCAFiles writes to. The per-registry hosts.toml directories under containerdCertsDir are
-// not included -- ManagedDir only prunes files directly inside a directory, not ones nested a
-// level down in a registry's own subdirectory, so a removed registry's hosts.toml is left behind
-// rather than risk pruning the wrong thing.
+// ManagedDirs returns the directories cargoship created on a host: the shared CA directory
+// registryCAFiles writes to.
 func (d *Upstream) ManagedDirs() []ManagedDir {
 	return []ManagedDir{
 		{Path: registryTLSDir},
@@ -295,23 +304,39 @@ func (d *Upstream) ManagedDirs() []ManagedDir {
 // store. Unlike rke2/k3s, upstream's containerd has no agent watching that directory on its own,
 // so cargoship has to trigger the import itself.
 func (d *Upstream) ImportImages(host *cluster.Host, path string) error {
-	if !host.FileExist(path) {
-		return nil
+	tarballs, err := imageTarballs(host, path)
+	if err != nil {
+		return err
 	}
+	for _, tarball := range tarballs {
+		if _, err := host.SudoExecOutput("ctr -n k8s.io images import " + tarball); err != nil {
+			return fmt.Errorf("importing image tarball %s: %w", tarball, err)
+		}
+	}
+	return nil
+}
 
-	return fs.WalkDir(host.Sudo().FS(), path, func(p string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
+// imageTarballs lists the image tarballs staged in dir, or none when the package staged no images.
+func imageTarballs(host *cluster.Host, dir string) ([]string, error) {
+	if dir == "" {
+		return nil, nil
+	}
+	// Stat, because ReadDir reports a directory that is not there as a failed command.
+	if _, err := host.Stat(dir); errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	entries, err := host.ReadDir(dir)
+	if err != nil {
+		return nil, fmt.Errorf("listing the images staged in %s: %w", dir, err)
+	}
+	var tarballs []string
+	for _, entry := range entries {
+		// The directory also holds the marker file phase 50 honours, which is not an image.
+		if !entry.IsDir() && strings.Contains(entry.Name(), ".tar") {
+			tarballs = append(tarballs, filepath.Join(dir, entry.Name()))
 		}
-		if entry.IsDir() {
-			return nil
-		}
-		cmd := fmt.Sprintf("ctr -n k8s.io images import %s", filepath.Join(path, entry.Name()))
-		if _, err := host.Sudo().ExecOutput(cmd); err != nil {
-			return fmt.Errorf("importing image tarball %s: %w", p, err)
-		}
-		return nil
-	})
+	}
+	return tarballs, nil
 }
 
 // ManifestPaths returns the on-host manifest paths the package declares for cargoship to kubectl

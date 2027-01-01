@@ -17,18 +17,26 @@ package phase
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/colonel-byte/cargoship/api"
 	"github.com/colonel-byte/cargoship/api/colonel-byte.dev/v1alpha1"
 	"github.com/colonel-byte/cargoship/api/colonel-byte.dev/v1alpha1/cluster"
+	configurer "github.com/colonel-byte/cargoship/types/os"
 	"github.com/zarf-dev/zarf/src/pkg/logger"
 )
 
 // debPackageName reads the package name recorded inside a staged .deb file, so pinning targets
 // the name dpkg tracks rather than one guessed from the filename.
 func debPackageName(h *cluster.Host, path string) (string, error) {
-	return h.SudoExecOutput(fmt.Sprintf(`dpkg-deb --show --showformat="${Package}" %s`, path))
+	return h.SudoExecOutput(debPackageNameCommand(path))
+}
+
+// debPackageNameCommand single-quotes the format: in double quotes the host's shell expands
+// ${Package} to nothing and dpkg-deb refuses the empty format.
+func debPackageNameCommand(path string) string {
+	return fmt.Sprintf(`dpkg-deb --show --showformat='${Package}' %s`, path)
 }
 
 // rpmPackageName reads the package name recorded inside a staged .rpm file.
@@ -53,15 +61,36 @@ func packageNames(h *cluster.Host, files []v1alpha1.File, nameOf func(*cluster.H
 // upgrade cannot drag them forward independently of cargoship. apt-mark ships in the apt package
 // itself, so a Debian-family host that just installed these packages can always pin them and a
 // failure here is a real error rather than a missing tool.
-func holdAPTPackages(_ context.Context, h *cluster.Host, names []string) error {
-	return h.SudoExec(fmt.Sprintf("apt-mark hold %s", strings.Join(names, " ")))
+func holdAPTPackages(ctx context.Context, h *cluster.Host, names []string) error {
+	return configurer.ExecOnceDpkgIsFree(ctx, h, fmt.Sprintf("apt-mark hold %s", strings.Join(names, " ")))
 }
 
 // unholdAPTPackages releases a prior hold so apt-get install can move these packages to a new
-// version. A no-op when nothing was held yet, which is the case on a first install. Like
-// holdAPTPackages, a failure here is a real error: apt-mark is always present.
-func unholdAPTPackages(_ context.Context, h *cluster.Host, names []string) error {
-	return h.SudoExec(fmt.Sprintf("apt-mark unhold %s", strings.Join(names, " ")))
+// version. Only names already held are released, because apt-mark refuses a package apt has never
+// heard of, which on an air-gapped first install is all of them. Like holdAPTPackages, a failure
+// here is a real error: apt-mark is always present.
+func unholdAPTPackages(ctx context.Context, h *cluster.Host, names []string) error {
+	out, err := h.SudoExecOutput("apt-mark showhold")
+	if err != nil {
+		return fmt.Errorf("listing held packages: %w", err)
+	}
+	held := heldPackages(out, names)
+	if len(held) == 0 {
+		return nil
+	}
+	return configurer.ExecOnceDpkgIsFree(ctx, h, fmt.Sprintf("apt-mark unhold %s", strings.Join(held, " ")))
+}
+
+// heldPackages returns the names that `apt-mark showhold` lists, which it prints one per line.
+func heldPackages(showhold string, names []string) []string {
+	held := strings.Fields(showhold)
+	var out []string
+	for _, name := range names {
+		if slices.Contains(held, name) {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // dnfVersionlockPresent reports whether the host's dnf answers the versionlock subcommand. --help
@@ -154,7 +183,7 @@ func (p *UploadFilesCommon) installAndPinPackagesFor(ctx context.Context, byArch
 		return err
 	}
 
-	if err := h.Configurer.InstallPackage(h, getPath(files)...); err != nil {
+	if err := h.Configurer.InstallPackage(ctx, h, getPath(files)...); err != nil {
 		return err
 	}
 

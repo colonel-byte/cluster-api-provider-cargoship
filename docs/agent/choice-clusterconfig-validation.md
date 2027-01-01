@@ -30,5 +30,6 @@ This is validation, not admission. `kubectl apply` still succeeds, because nothi
 The fields this provider does own in its own schema are guarded there, where the API server can reject them on `kubectl apply`:
 
 - `spec.apply.workerConcurrent` matches a count or a percentage. Nothing in this repository parses it - cargoship does, as it sizes each phase's batches - so without the pattern a typo lands part way through an apply with earlier phases already applied to hosts.
+- `spec.apply.uploadLimit` matches a number with an optional `B`, `KB`/`KiB`, `MB`/`MiB`, `GB`/`GiB` or `TB`/`TiB` suffix. Cargoship parses it as it builds the phase manager, which is after the package has been pulled, so without the pattern a typo costs a pull before it is reported. The pattern is narrower than what cargoship's parser takes - that one ignores case and knows more units - on purpose: everything it admits parses.
 - `spec.version` requires the leading `v` and a `major.minor.patch`, with anything after it allowed, because a distro package's build suffix is part of the version it installs: `v1.31.2+k3s1`.
 - `spec.distro.registry` may not contain `://`. It is a host with an optional path prefix; a scheme there builds a reference like `oci://https://registry/...` and keys the pull credentials under a host of `https:`.

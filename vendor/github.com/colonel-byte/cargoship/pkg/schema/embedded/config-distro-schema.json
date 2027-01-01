@@ -106,11 +106,11 @@
           "description": "are options used by the create subcommand"
         },
         "firewall": {
-          "description": "whether we will update the host firewall",
+          "description": "whether apply updates the host firewall",
           "type": "boolean"
         },
         "hosts": {
-          "description": "whether we will update the etc host file",
+          "description": "whether apply updates the /etc/hosts file on every host",
           "type": "boolean"
         },
         "kubeconfig": {
@@ -121,6 +121,10 @@
           "default": true,
           "description": "whether we will check and add the node-role.kubernetes.io/\u003cprofile\u003e label on nodes",
           "type": "boolean"
+        },
+        "node_ready": {
+          "$ref": "#/$defs/NodeReadyOptions",
+          "description": "is how a node has to look after its engine restarts before apply and engine-config-sync move on to the next one"
         },
         "oci_concurrency": {
           "description": "is how many concurrent oci artifacts that will be pushed at a time",
@@ -150,12 +154,18 @@
           "minimum": 0,
           "type": "integer"
         },
+        "set_current_context": {
+          "default": true,
+          "description": "whether kube-config, apply and engine-config-sync make the cluster the\ncurrent context of the kubeconfig they update. When false the current context is left as it was",
+          "type": "boolean"
+        },
         "type": {
           "description": "of distro we are interacting with",
           "enum": [
             "rke2",
             "k3s",
-            "upstream"
+            "upstream",
+            "k0s"
           ],
           "type": "string"
         },
@@ -163,6 +173,15 @@
           "default": true,
           "description": "whether we will update a kubeconfig file with the admin creds for the cluster",
           "type": "boolean"
+        },
+        "upload_limit": {
+          "description": "is the most apply and prepare upload per second, across all hosts together, as a size such as 512KiB, 4MiB or 1GiB. Empty or 0 is no limit. Only file uploads count; commands and their output do not",
+          "examples": [
+            "512KiB",
+            "4MiB",
+            "1GiB"
+          ],
+          "type": "string"
         },
         "verify": {
           "description": "the Cargoship package signature",
@@ -200,6 +219,11 @@
         "^x-": {}
       },
       "properties": {
+        "arch_tags": {
+          "default": true,
+          "description": "also tags a published package once per architecture, as TAG-ARCH, for a client such as Zarf that cannot read the index the tag names. Honoured by publish, by mirror --publish, and by sign when it publishes.",
+          "type": "boolean"
+        },
         "signing_key": {
           "description": "is the private key used to sign, or re-sign, the package: a local file path, or env://ENV_VAR to read the key from an environment variable. Cloud KMS references are not supported -- they cannot be reached from an air-gapped management node.",
           "examples": [
@@ -239,6 +263,31 @@
         },
         "https://rpm.rancher.io": {
           "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "NodeReadyOptions": {
+      "additionalProperties": false,
+      "description": "sets how a restarted node is checked before a rollout moves on.",
+      "patternProperties": {
+        "^x-": {}
+      },
+      "properties": {
+        "interval": {
+          "default": "10s",
+          "description": "is the time between two checks, as a Go duration",
+          "examples": [
+            "5s",
+            "30s"
+          ],
+          "type": "string"
+        },
+        "passes": {
+          "default": 3,
+          "description": "is how many checks in a row have to find the node Ready. One that does not starts the count again",
+          "minimum": 1,
+          "type": "integer"
         }
       },
       "type": "object"
@@ -328,8 +377,8 @@
       "type": "boolean"
     },
     "timeout": {
-      "default": "20m",
-      "description": "the longest we will run long ran tasks before failing",
+      "default": "60m",
+      "description": "how long one batch of hosts may spend on a step before the run fails, as a duration such as 45m.\nUploading files and images to the hosts is not limited by it.",
       "type": "string"
     },
     "tmp_dir": {

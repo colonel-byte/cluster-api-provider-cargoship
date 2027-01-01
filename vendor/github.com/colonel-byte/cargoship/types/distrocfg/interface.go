@@ -62,10 +62,8 @@ type Distro interface {
 	// pss.yaml -- used both to pre-seed a fresh host and, by the engine-config-sync phases, to
 	// detect drift on an already-running host.
 	DesiredFiles(context.Context, *cluster.Host, cluster.RuntimeMeta, distro.Distro) (map[string]DesiredFile, error)
-	// ManagedDirs returns the directories on a host cargoship prunes, so that a file in one of
-	// them that DesiredFiles no longer names can be removed rather than left behind. A
-	// directory cargoship shares with the engine names the files that are its own. A distro
-	// that keeps no such directory returns nil.
+	// ManagedDirs returns the directories cargoship created on a host and owns outright, which an
+	// uninstall removes. A distro that keeps no such directory returns nil.
 	ManagedDirs() []ManagedDir
 	// PackageStagingDir returns the directory staged .rpm/.deb package files are uploaded to,
 	// so the uninstall phase knows where to recover installed package names from. A distro that
@@ -102,7 +100,8 @@ type Distro interface {
 // automatically outside cargoship's control and do not implement this; a distro without an
 // agent to do that -- plain kubeadm's upstream containerd, say -- does.
 type ImageImporter interface {
-	// ImportImages imports every image tarball staged under path into the engine's image store.
+	// ImportImages imports every image tarball staged under path into the engine's image store. The
+	// runtime has to be running, so a Bootstrapper calls it itself on a host that has yet to join.
 	ImportImages(host *cluster.Host, path string) error
 }
 
@@ -119,12 +118,12 @@ type Bootstrapper interface {
 	Bootstrap(ctx context.Context, host *cluster.Host, run cluster.RuntimeMeta, dis distro.Distro) error
 }
 
-// PreStartUpgrader is implemented by a distro whose upgrade needs a step between the new package
-// install and the service restart -- kubeadm upgrade, unlike rke2/k3s where a plain restart on the
-// new binary is enough. UpgradeHosts calls it, when implemented, right after installDistro and
-// before startService. Same optional-interface pattern as Bootstrapper.
+// PreStartUpgrader is implemented by a distro whose upgrade needs a step of its own before the
+// service moves to the new version -- kubeadm upgrade, unlike rke2/k3s where a plain restart on the
+// new binary is enough. UpgradeHosts calls it, when implemented, before the node is drained and its
+// service stopped. Same optional-interface pattern as Bootstrapper.
 type PreStartUpgrader interface {
-	// PreStartUpgrade runs after the new packages are staged but before the service restarts.
+	// PreStartUpgrade runs with the new packages uploaded and the old service still running.
 	PreStartUpgrade(ctx context.Context, host *cluster.Host, dis distro.Distro) error
 }
 
@@ -137,6 +136,21 @@ type PreUninstallResetter interface {
 	PreUninstallReset(ctx context.Context, host *cluster.Host) error
 }
 
+// PostUninstallCleaner is implemented by a distro whose packages leave files behind that are only
+// safe to remove once the package is gone. UninstallEngine calls it after removing the packages.
+type PostUninstallCleaner interface {
+	// PostUninstallClean runs after packages are removed.
+	PostUninstallClean(host *cluster.Host) error
+}
+
+// RuntimeRestarter is implemented by a distro whose container runtime is a service of its own, so
+// restarting the engine does not make it read a changed config. The engine-config-sync phases call it
+// between writing the files and starting the engine.
+type RuntimeRestarter interface {
+	// RestartRuntime leaves the runtime running on the config now on the host.
+	RestartRuntime(ctx context.Context, host *cluster.Host) error
+}
+
 // ManifestApplier is implemented by a distro whose package can declare raw manifests -- typically
 // a CNI -- that cargoship applies with kubectl once the leader is reachable, instead of rendering
 // them into a HelmChartConfig an embedded controller reconciles (rancher_common.go's
@@ -145,4 +159,13 @@ type ManifestApplier interface {
 	// ManifestPaths returns the on-host paths to kubectl apply, in order. Empty when the package
 	// declares none.
 	ManifestPaths(dis distro.Distro) []string
+}
+
+// MemberRemover is implemented by a distro whose controllers keep their etcd membership when their
+// node is deleted. The delete phase calls it, when implemented, on a controller that stays: a
+// member asked to remove itself can shut down before it answers. Same optional-interface pattern
+// as PreUninstallResetter, which runs after it.
+type MemberRemover interface {
+	// RemoveMember takes host out of the etcd cluster through leader. A host that has already left is not an error.
+	RemoveMember(ctx context.Context, leader, host *cluster.Host) error
 }

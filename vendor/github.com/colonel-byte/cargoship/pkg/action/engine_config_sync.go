@@ -39,6 +39,8 @@ type EngineConfigSyncOptions struct {
 	// KubeConfigPath is the kubeconfig file to merge the admin creds into, the standard
 	// location when empty
 	KubeConfigPath string
+	// KeepCurrentContext adds the cluster to the kubeconfig without making it the current context
+	KeepCurrentContext bool
 	// AllowDowngrade continues when a host already runs a version newer than the package,
 	// rather than refusing the run
 	AllowDowngrade bool
@@ -76,25 +78,34 @@ func NewEngineConfigSync(opts EngineConfigSyncOptions) (*EngineConfigSync, error
 				AllowDowngrade: opts.AllowDowngrade,
 			},
 
+			&phase.StartStoppedEngines{
+				Distro: d,
+			},
 			&phase.EngineConfigSyncController{
 				EngineConfigSyncHosts: phase.EngineConfigSyncHosts{
-					Distro:  d,
-					Keyring: opts.Keyring,
+					Distro:     d,
+					Keyring:    opts.Keyring,
+					Standalone: true,
 				},
 			},
 			&phase.EngineConfigSyncWorker{
 				EngineConfigSyncHosts: phase.EngineConfigSyncHosts{
-					Distro:  d,
-					Keyring: opts.Keyring,
+					Distro:     d,
+					Keyring:    opts.Keyring,
+					Standalone: true,
 				},
 				WorkerConcurrent: opts.WorkerConcurrent,
 			},
+			&phase.UncordonDrained{
+				Distro: d,
+			},
 			&phase.KubeConfig{
-				Distro:    d,
-				ClusterID: opts.Manager.Config.Metadata.Name,
-				Enabled:   opts.UpdateKubeConfig,
-				Write:     true,
-				Path:      opts.KubeConfigPath,
+				Distro:             d,
+				ClusterID:          opts.Manager.Config.Metadata.Name,
+				Enabled:            opts.UpdateKubeConfig,
+				Write:              true,
+				Path:               opts.KubeConfigPath,
+				KeepCurrentContext: opts.KeepCurrentContext,
 			},
 			&phase.LabelNodes{
 				Distro:  d,

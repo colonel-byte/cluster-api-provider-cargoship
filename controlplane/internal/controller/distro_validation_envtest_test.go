@@ -214,6 +214,32 @@ func TestSpecShapeValidation(t *testing.T) {
 			wantErr: "spec.apply.workerConcurrent",
 		},
 		{
+			name: "an upload limit as a size",
+			mutate: func(s *controlplanev1.CargoshipControlPlaneSpec) {
+				s.Apply.UploadLimit = "4MiB"
+			},
+		},
+		{
+			name: "an upload limit in bytes",
+			mutate: func(s *controlplanev1.CargoshipControlPlaneSpec) {
+				s.Apply.UploadLimit = "524288"
+			},
+		},
+		{
+			name: "an upload limit that is not a size",
+			mutate: func(s *controlplanev1.CargoshipControlPlaneSpec) {
+				s.Apply.UploadLimit = "fast"
+			},
+			wantErr: "spec.apply.uploadLimit",
+		},
+		{
+			name: "a negative node-ready pass count",
+			mutate: func(s *controlplanev1.CargoshipControlPlaneSpec) {
+				s.Apply.NodeReady.Passes = -1
+			},
+			wantErr: "spec.apply.nodeReady.passes",
+		},
+		{
 			name: "a percentage over 100",
 			mutate: func(s *controlplanev1.CargoshipControlPlaneSpec) {
 				s.Apply.WorkerConcurrent = "150%"

@@ -16,12 +16,14 @@ package distrocfg
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
-	"strings"
 
 	"github.com/colonel-byte/cargoship/api/colonel-byte.dev/v1alpha1/cluster"
 	"github.com/colonel-byte/cargoship/api/colonel-byte.dev/v1alpha1/distro"
+	"github.com/k0sproject/rig/v2/cmd"
+	"github.com/zarf-dev/zarf/src/pkg/logger"
 )
 
 const (
@@ -30,19 +32,10 @@ const (
 	// present as soon as the package is installed. It is the one honest "already bootstrapped"
 	// signal upstream has; RunningVersion succeeding is not, since it only checks the binary.
 	upstreamKubeletConfPath = "/etc/kubernetes/kubelet.conf"
-
-	// upstreamJoinTokenFile and upstreamCACertHashFile are cargoship's own hand-off files, not
-	// kubeadm's -- kubeadm has no static pre-shared token to point JoinTokenPath at, so the real
-	// token/hash kubeadm mints during `kubeadm init` is captured here for a joining host to read
-	// off the leader afterward. Both live under the leader's /etc/kubernetes tree, so
-	// Upstream.CleanupPaths() already removes them on uninstall.
-	upstreamJoinTokenFile  = "/etc/kubernetes/pki/cargoship-join-token"
-	upstreamCACertHashFile = "/etc/kubernetes/pki/cargoship-ca-cert-hash"
 )
 
-// joinTokenRegex and caCertHashRegex extract the token and CA cert hash from `kubeadm init`'s own
-// stdout, which ends with a ready-to-use `kubeadm join ... --token ... --discovery-token-ca-cert-hash
-// ...` line -- reusing kubeadm's own values rather than minting a second token nobody asked for.
+// joinTokenRegex and caCertHashRegex extract the token and CA cert hash from the ready-to-use
+// `kubeadm join ... --token ... --discovery-token-ca-cert-hash ...` line joinCommand prints.
 //
 // certificateKeyRegex extracts the 64-hex-char key `kubeadm init phase upload-certs
 // --upload-certs` prints on its own line after "Using certificate key:".
@@ -58,81 +51,93 @@ func (d *Upstream) IsBootstrapped(host *cluster.Host) bool {
 }
 
 // Bootstrap forms the cluster on the leader with `kubeadm init`, joins an additional controller
-// onto it with kubeadm's HA control-plane path, or joins a worker with a plain `kubeadm join`,
-// against the kubeadm-config.yaml ConfigureEngine already wrote to host.
+// onto it with kubeadm's HA control-plane path, or joins a worker with a plain `kubeadm join`.
 //
 // The container runtime comes up first. kubeadm talks to the CRI socket in its own preflight, and
 // this is the first point in a run where the package that provides the runtime is installed -- see
-// ensureRuntime.
-func (d *Upstream) Bootstrap(ctx context.Context, host *cluster.Host, run cluster.RuntimeMeta, _ distro.Distro) error {
-	if err := d.ensureRuntime(ctx, host); err != nil {
+// RestartRuntime.
+func (d *Upstream) Bootstrap(ctx context.Context, host *cluster.Host, run cluster.RuntimeMeta, dis distro.Distro) error {
+	if err := d.RestartRuntime(ctx, host); err != nil {
+		return err
+	}
+	// The rpm leaves the kubelet disabled and kubeadm only starts it, so a reboot would lose the node.
+	if err := host.EnableService(ctx, d.GetWorkerService()); err != nil {
+		return fmt.Errorf("enabling %s: %w", d.GetWorkerService(), err)
+	}
+	// The runtime was installed moments ago, so this is the first point an import can work.
+	if err := d.ImportImages(host, dis.Spec.Config.ImagesConfig.Path); err != nil {
 		return err
 	}
 
 	switch {
 	case host.Metadata.IsLeader:
-		return d.bootstrapLeader(host)
-	case host.IsController():
-		return d.bootstrapJoinController(host, run)
+		return d.bootstrapLeader(ctx, host)
 	default:
-		return d.bootstrapJoin(host, run)
+		return d.bootstrapJoin(ctx, host, run)
 	}
 }
 
-// bootstrapLeader runs `kubeadm init` and captures the join token and CA cert hash it mints, so a
-// joining host can fetch them back off this host afterward. `--upload-certs` stashes the
-// control-plane certs in a Secret so an additional controller can join without this host having to
-// do anything further at that moment -- see bootstrapJoinController for what happens once that
-// Secret is more than 2 hours old.
-func (d *Upstream) bootstrapLeader(host *cluster.Host) error {
-	out, err := host.SudoExecOutput(fmt.Sprintf("kubeadm init --config %s --upload-certs", kubeadmConfigPath))
-	if err != nil {
+// runKubeadm runs a kubeadm command that changes host, and lets it finish once it has started.
+//
+// kubeadm cannot pick up where it was cut off: a half-run init or join already looks bootstrapped to
+// the next apply, and a killed upgrade skips its own rollback. Its waits have limits of their own.
+func runKubeadm(ctx context.Context, host *cluster.Host, command string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	stop := context.AfterFunc(ctx, func() {
+		logger.From(ctx).Warn("interrupted, but kubeadm has to finish first", "host", host, "command", command)
+	})
+	defer stop()
+	_, err := host.SudoExecOutputContext(context.WithoutCancel(ctx), command)
+	return err
+}
+
+// bootstrapLeader runs `kubeadm init`. `--upload-certs` stashes the control-plane certs in a Secret
+// so an additional controller can join. A join mints its own secrets, so init is told not to print any:
+// what it prints goes to the debug log.
+func (d *Upstream) bootstrapLeader(ctx context.Context, host *cluster.Host) error {
+	if err := runKubeadm(ctx, host, fmt.Sprintf("kubeadm init --config %s --upload-certs --skip-token-print --skip-certificate-key-print", kubeadmConfigPath)); err != nil {
 		return fmt.Errorf("kubeadm init: %w", err)
 	}
+	return nil
+}
 
+// joinCommand mints a join token on the leader. The one `kubeadm init` prints expires after a day, so
+// a token saved from it cannot add a node to an older cluster.
+const joinCommand = "kubeadm token create --ttl 1h --print-join-command"
+
+// bootstrapJoin joins host to the cluster with a token minted for it, rewriting the
+// kubeadm-config.yaml ConfigureEngine rendered before there was one.
+//
+// A controller also needs a certificate key. The Secret `--upload-certs` leaves behind expires after 2
+// hours, so the certs are uploaded again for each join rather than racing that.
+func (d *Upstream) bootstrapJoin(ctx context.Context, host *cluster.Host, run cluster.RuntimeMeta) error {
+	if run.Leader == nil {
+		return ErrNoLeader
+	}
+
+	out, err := run.Leader.SudoExecOutputContext(ctx, joinCommand, cmd.HideOutput())
+	if err != nil {
+		return fmt.Errorf("creating a join token on the leader: %w", err)
+	}
 	token, hash, err := parseJoinCommand(out)
 	if err != nil {
 		return err
 	}
 
-	if err := host.WriteFile(upstreamJoinTokenFile, token, "0600"); err != nil {
-		return fmt.Errorf("writing join token: %w", err)
-	}
-	return host.WriteFile(upstreamCACertHashFile, hash, "0600")
-}
-
-// readJoinTokenAndHash fetches the join token and CA cert hash bootstrapLeader captured off the
-// leader, trimmed and ready to use.
-func readJoinTokenAndHash(leader *cluster.Host) (token, hash string, err error) {
-	token, err = leader.ReadFile(upstreamJoinTokenFile)
-	if err != nil {
-		return "", "", fmt.Errorf("reading join token from leader: %w", err)
-	}
-	hash, err = leader.ReadFile(upstreamCACertHashFile)
-	if err != nil {
-		return "", "", fmt.Errorf("reading CA cert hash from leader: %w", err)
-	}
-	return strings.TrimSpace(token), strings.TrimSpace(hash), nil
-}
-
-// bootstrapJoin fetches the real join token and CA cert hash off the leader, rewrites this host's
-// kubeadm-config.yaml with them (buildJoinConfiguration's own rendering left caCertHashes empty --
-// generating that value is this step's job, not DesiredFiles'), and runs `kubeadm join`.
-func (d *Upstream) bootstrapJoin(host *cluster.Host, run cluster.RuntimeMeta) error {
-	if run.Leader == nil {
-		return ErrNoLeader
+	certKey := ""
+	if host.IsController() {
+		certOut, err := run.Leader.SudoExecOutputContext(ctx, fmt.Sprintf("kubeadm init phase upload-certs --upload-certs --config %s", kubeadmConfigPath), cmd.HideOutput())
+		if err != nil {
+			return fmt.Errorf("re-uploading control-plane certs: %w", err)
+		}
+		if certKey, err = parseCertificateKey(certOut); err != nil {
+			return err
+		}
 	}
 
-	token, hash, err := readJoinTokenAndHash(run.Leader)
-	if err != nil {
-		return err
-	}
-	run.AgentToken = token
-
-	jc := buildJoinConfiguration(host, run)
-	jc.DigMapping("discovery", "bootstrapToken")["caCertHashes"] = []string{hash}
-
-	b, err := marshalYAMLDocs(jc, buildKubeletConfiguration())
+	b, err := joinConfig(host, run, token, hash, certKey)
 	if err != nil {
 		return err
 	}
@@ -140,64 +145,33 @@ func (d *Upstream) bootstrapJoin(host *cluster.Host, run cluster.RuntimeMeta) er
 		return err
 	}
 
-	if _, err := host.SudoExecOutput(fmt.Sprintf("kubeadm join --config %s", kubeadmConfigPath)); err != nil {
+	if err := runKubeadm(ctx, host, fmt.Sprintf("kubeadm join --config %s", kubeadmConfigPath)); err != nil {
 		return fmt.Errorf("kubeadm join: %w", err)
 	}
 	return nil
 }
 
-// bootstrapJoinController joins an additional controller with kubeadm's HA path. Unlike a worker
-// join, this needs a certificate key: the leader's initial --upload-certs Secret expires after 2
-// hours, so a large or retried rollout can outlive it. Re-running the upload-certs phase per join
-// and using a fresh key each time sidesteps that expiry instead of racing it.
-func (d *Upstream) bootstrapJoinController(host *cluster.Host, run cluster.RuntimeMeta) error {
-	if run.Leader == nil {
-		return ErrNoLeader
-	}
-
-	token, hash, err := readJoinTokenAndHash(run.Leader)
-	if err != nil {
-		return err
-	}
-
-	certOut, err := run.Leader.SudoExecOutput(fmt.Sprintf("kubeadm init phase upload-certs --upload-certs --config %s", kubeadmConfigPath))
-	if err != nil {
-		return fmt.Errorf("re-uploading control-plane certs: %w", err)
-	}
-	certKey, err := parseCertificateKey(certOut)
-	if err != nil {
-		return err
-	}
-
-	run.ControllerToken = token
+// joinConfig renders the kubeadm-config.yaml host joins with. certKey is only set for a controller.
+func joinConfig(host *cluster.Host, run cluster.RuntimeMeta, token, hash, certKey string) ([]byte, error) {
+	run.AgentToken, run.ControllerToken = token, token
 
 	jc := buildJoinConfiguration(host, run)
 	jc.DigMapping("discovery", "bootstrapToken")["caCertHashes"] = []string{hash}
-	jc.DigMapping("controlPlane")["certificateKey"] = certKey
-
-	b, err := marshalYAMLDocs(jc, buildKubeletConfiguration())
-	if err != nil {
-		return err
+	if certKey != "" {
+		jc.DigMapping("controlPlane")["certificateKey"] = certKey
 	}
-	if err := host.WriteFile(kubeadmConfigPath, string(b), modeConfigFile); err != nil {
-		return err
-	}
-
-	if _, err := host.SudoExecOutput(fmt.Sprintf("kubeadm join --config %s", kubeadmConfigPath)); err != nil {
-		return fmt.Errorf("kubeadm join: %w", err)
-	}
-	return nil
+	return marshalYAMLDocs(jc, buildKubeletConfiguration())
 }
 
-// parseJoinCommand extracts the token and CA cert hash from `kubeadm init`'s stdout.
+// parseJoinCommand extracts the token and CA cert hash from joinCommand's stdout.
 func parseJoinCommand(out string) (token, hash string, err error) {
 	tm := joinTokenRegex.FindStringSubmatch(out)
 	if tm == nil {
-		return "", "", fmt.Errorf("no join token found in kubeadm init output: %q", out)
+		return "", "", errors.New("no join token found in the join command kubeadm printed")
 	}
 	hm := caCertHashRegex.FindStringSubmatch(out)
 	if hm == nil {
-		return "", "", fmt.Errorf("no CA cert hash found in kubeadm init output: %q", out)
+		return "", "", errors.New("no CA cert hash found in the join command kubeadm printed")
 	}
 	return tm[1], hm[1], nil
 }
@@ -207,7 +181,7 @@ func parseJoinCommand(out string) (token, hash string, err error) {
 func parseCertificateKey(out string) (string, error) {
 	m := certificateKeyRegex.FindStringSubmatch(out)
 	if m == nil {
-		return "", fmt.Errorf("no certificate key found in upload-certs output: %q", out)
+		return "", errors.New("no certificate key found in what kubeadm upload-certs printed")
 	}
 	return m[1], nil
 }

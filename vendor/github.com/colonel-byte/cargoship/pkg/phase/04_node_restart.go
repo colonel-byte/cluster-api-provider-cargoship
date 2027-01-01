@@ -15,8 +15,10 @@
 package phase
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -66,7 +68,8 @@ func (c *nodeNameCache) nameFor(ctx context.Context, leader *cluster.Host, d dis
 func (p *GenericPhase) startAndEnableService(ctx context.Context, h *cluster.Host, service string) error {
 	startedAt := time.Now()
 	go func() {
-		if err := h.StartService(ctx, service); err != nil {
+		// The batch cancels ctx when it is done, and a start cut short by that has not failed.
+		if err := h.StartService(ctx, service); err != nil && ctx.Err() == nil {
 			logger.From(ctx).Warn("failed to start", "service", service, "host", h)
 		}
 	}()
@@ -78,32 +81,105 @@ func (p *GenericPhase) startAndEnableService(ctx context.Context, h *cluster.Hos
 	return h.EnableService(ctx, service)
 }
 
-// drainClusterNode drains nodeName through the leader, retrying for the manager's timeout.
+// drainedAnnotation marks a node Cargoship drained and has not put back. UncordonDrained looks for it.
+const drainedAnnotation = "cargoship.colonel-byte.dev/drained"
+
+const (
+	markDrained   = `annotate --overwrite node %s ` + drainedAnnotation + `=true`
+	unmarkDrained = `annotate node %s ` + drainedAnnotation + `-`
+)
+
+// drainClusterNode drains nodeName through the leader, retrying for the manager's timeout. The node
+// is marked first, so that a run that ends before uncordoning it leaves a trace a later one can find.
+//
+// With no timeout set, as in a reset, the default one only limits the retries: a drain that is still
+// moving pods is left to finish.
 func (p *GenericPhase) drainClusterNode(ctx context.Context, leader *cluster.Host, d distrocfg.Distro, nodeName string) error {
-	return p.manager.RetryTimeout(ctx, func(_ context.Context) error {
-		return leader.Sudo().Exec(d.KubectlCmdf(leader, d.DataDirPath(), drainNode, nodeName))
+	err := p.manager.RetryTimeout(ctx, func(retryCtx context.Context) error {
+		if err := leader.Sudo().ExecContext(retryCtx, d.KubectlCmdf(leader, d.DataDirPath(), markDrained, nodeName)); err != nil {
+			return err
+		}
+		drainCtx := retryCtx
+		if p.manager.Timeout <= 0 {
+			drainCtx = ctx
+		}
+		return leader.Sudo().ExecContext(drainCtx, d.KubectlCmdf(leader, d.DataDirPath(), drainNode, nodeName))
+	})
+	if err != nil {
+		return fmt.Errorf("failed to drain node %s, it may still be cordoned: %w", nodeName, err)
+	}
+	return nil
+}
+
+// waitNodeReady blocks until the cluster reports nodeName Ready on enough checks in a row, or the
+// manager's timeout runs out.
+//
+// One check is not enough: the cluster keeps reporting a stopped node Ready until its lease runs
+// out, so the first answer after a restart can be the one from before it.
+func (p *GenericPhase) waitNodeReady(ctx context.Context, leader *cluster.Host, d distrocfg.Distro, nodeName string) error {
+	return p.manager.RetryTimeout(ctx, func(ctx context.Context) error {
+		return p.manager.NodeReady.wait(ctx, func() error {
+			out, err := leader.Sudo().ExecOutputContext(ctx, d.KubectlCmdf(leader, d.DataDirPath(), readyNode, nodeName))
+			if err != nil {
+				return err
+			}
+			if strings.ToLower(out) != "true" {
+				return errors.New("node not ready")
+			}
+			return nil
+		})
 	})
 }
 
-// waitNodeReady blocks until the cluster reports nodeName's Ready condition true, or the
-// manager's timeout runs out.
-func (p *GenericPhase) waitNodeReady(ctx context.Context, leader *cluster.Host, d distrocfg.Distro, nodeName string) error {
-	return p.manager.RetryTimeout(ctx, func(_ context.Context) error {
-		out, err := leader.Sudo().ExecOutput(d.KubectlCmdf(leader, d.DataDirPath(), readyNode, nodeName))
-		if err != nil {
-			return err
+// The NodeReady a zero value stands for.
+const (
+	DefaultNodeReadyInterval = 10 * time.Second
+	DefaultNodeReadyPasses   = 3
+)
+
+// NodeReady is how a restarted node has to look before a phase moves on to the next one.
+type NodeReady struct {
+	// Interval is the time between two checks. Zero means DefaultNodeReadyInterval.
+	Interval time.Duration
+	// Passes is how many checks in a row have to find the node Ready. Zero means DefaultNodeReadyPasses.
+	Passes int
+}
+
+// wait runs check every Interval until it succeeds Passes times in a row or ctx ends.
+func (r NodeReady) wait(ctx context.Context, check func() error) error {
+	interval := cmp.Or(r.Interval, DefaultNodeReadyInterval)
+	passes := cmp.Or(r.Passes, DefaultNodeReadyPasses)
+
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for passed := 0; ; {
+		err := check()
+		if err == nil {
+			passed++
+		} else {
+			if passed > 0 {
+				logger.From(ctx).Info("node stopped being ready, starting the count again", "passed", passed, "wanted", passes, "error", err)
+			}
+			passed = 0
 		}
-		if strings.ToLower(out) != "true" {
-			return errors.New("node not ready")
+		if passed >= passes {
+			return nil
 		}
-		return nil
-	})
+		select {
+		case <-ctx.Done():
+			return errors.Join(ctx.Err(), err)
+		case <-ticker.C:
+		}
+	}
 }
 
 // uncordonClusterNode puts nodeName back into scheduling. No retry: it is the last step of a
 // walk whose earlier steps already established that the leader answers.
-func uncordonClusterNode(leader *cluster.Host, d distrocfg.Distro, nodeName string) error {
-	return leader.Sudo().Exec(d.KubectlCmdf(leader, d.DataDirPath(), uncordonNode, nodeName))
+func uncordonClusterNode(ctx context.Context, leader *cluster.Host, d distrocfg.Distro, nodeName string) error {
+	if err := leader.Sudo().ExecContext(ctx, d.KubectlCmdf(leader, d.DataDirPath(), uncordonNode, nodeName)); err != nil {
+		return err
+	}
+	return leader.Sudo().ExecContext(ctx, d.KubectlCmdf(leader, d.DataDirPath(), unmarkDrained, nodeName))
 }
 
 // installPackages runs the install closure the package staged on h, when it staged one.
@@ -161,4 +237,66 @@ func restoreconUploadsCommand(targets []string) string {
 	}
 	// No -F: it resets the whole context, stripping MCS categories. -i skips a path already gone.
 	return "restorecon -i -R " + strings.Join(quoted, " ")
+}
+
+// checkOtherControllers makes sure that stopping the controllers in hosts one by one keeps the rest up,
+// since etcd loses its quorum when one goes down beside another that already is.
+//
+// One that is down is moved to the front when it is in hosts, where the walk repairs it. Any other
+// stops the run.
+func (p *GenericPhase) checkOtherControllers(ctx context.Context, leader *cluster.Host, d distrocfg.Distro, hosts cluster.Hosts) error {
+	service := d.GetControllerService()
+	controllers := p.manager.Config.Spec.Hosts.Controllers().Filter(func(h *cluster.Host) bool {
+		return engineInstalled(h, d) || h.ServiceIsRunning(ctx, service)
+	})
+	if len(controllers) < 2 {
+		return nil
+	}
+
+	var names map[string]string
+	// Retried, because a control plane started moments ago may not answer yet.
+	err := p.manager.RetryTimeout(ctx, func(ctx context.Context) error {
+		if names = resolveNodeNames(ctx, leader, d, controllers); names == nil {
+			return errors.New("the cluster did not list its nodes")
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+
+	var mu sync.Mutex
+	down := map[*cluster.Host]error{}
+	err = p.parallelDo(ctx, controllers, func(ctx context.Context, h *cluster.Host) error {
+		err := ErrEngineStopped
+		if h.ServiceIsRunning(ctx, service) {
+			err = p.waitNodeReady(ctx, leader, d, nodeNameFor(names, h))
+		}
+		if err != nil {
+			mu.Lock()
+			defer mu.Unlock()
+			down[h] = err
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+
+	var refused error
+	for _, h := range controllers {
+		if down[h] != nil && !slices.Contains(hosts, h) {
+			refused = errors.Join(refused, fmt.Errorf("not taking another controller down while %s is: %w", h, down[h]))
+		}
+	}
+	slices.SortStableFunc(hosts, func(a, b *cluster.Host) int {
+		switch {
+		case (down[a] != nil) == (down[b] != nil):
+			return 0
+		case down[a] != nil:
+			return -1
+		}
+		return 1
+	})
+	return refused
 }

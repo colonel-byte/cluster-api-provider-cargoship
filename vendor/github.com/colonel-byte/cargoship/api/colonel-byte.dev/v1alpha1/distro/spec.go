@@ -144,7 +144,7 @@ type BuildData struct {
 // Spec holds the configuration for a distro package.
 type Spec struct {
 	// Type selects the distro engine: rke2, k3s, or upstream.
-	Type string `json:"type" jsonschema:"enum=rke2,enum=k3s,enum=upstream"`
+	Type string `json:"type" jsonschema:"enum=rke2,enum=k3s,enum=upstream,enum=k0s"`
 	// Version is the version of the distro engine.
 	Version string `json:"version"`
 	// Actions defines the actions cargoship runs while building the package.
@@ -311,7 +311,7 @@ type OS struct {
 	SELinux SELinux `json:"selinux,omitempty"`
 	// Files lists files cargoship uploads to a host.
 	Files v1alpha1.Files `json:"files,omitempty"`
-	// Kernel lists the kernel modules cargoship enables on the host.
+	// Kernel lists the kernel modules cargoship enables on the host. A host missing one is rebooted, and an apply drains it first when it is already in the cluster.
 	Kernel []string `json:"kernel,omitempty"`
 	// Environment maps environment variables cargoship sets on the host.
 	Environment map[string]string `json:"env,omitempty"`
@@ -360,7 +360,7 @@ type SELinuxModule struct {
 	Source string `json:"source,omitempty" jsonschema:"example=https://example.com/releases/v1.2.3/engine-selinux.tar.gz"`
 	// ExtractPath is the path cargoship extracts from a source that is an archive or an RPM package.
 	ExtractPath string `json:"extractPath,omitempty" jsonschema:"example=selinux/el9/engine.pp"`
-	// Layer names which layer of an oci:// source to take, by its org.opencontainers.image.title annotation. A multi-platform artifact is refused, because a module selects no architecture.
+	// Layer names which layer of an oci:// source to take, by its org.opencontainers.image.title annotation or its digest. A multi-platform artifact needs no architecture named, because policy is the same on every one: cargoship checks that the module is the same on each of the package's architectures the source offers.
 	Layer string `json:"layer,omitempty"`
 	// Shasum verifies the module when cargoship creates the package.
 	Shasum string `json:"shasum,omitempty"`
