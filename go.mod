@@ -101,15 +101,15 @@ require (
 	github.com/go-openapi/spec v1.0.6 // indirect
 	github.com/go-openapi/strfmt v0.30.0 // indirect
 	github.com/go-openapi/swag/conv v0.33.0 // indirect
-	github.com/go-openapi/swag/fileutils v0.32.0 // indirect
+	github.com/go-openapi/swag/fileutils v0.33.0 // indirect
 	github.com/go-openapi/swag/jsonutils v0.33.0 // indirect
 	github.com/go-openapi/swag/loading v0.33.0 // indirect
 	github.com/go-openapi/swag/mangling v0.33.0 // indirect
 	github.com/go-openapi/swag/pools v0.33.0 // indirect
-	github.com/go-openapi/swag/stringutils v0.32.0 // indirect
+	github.com/go-openapi/swag/stringutils v0.33.0 // indirect
 	github.com/go-openapi/swag/typeutils v0.33.0 // indirect
 	github.com/go-openapi/swag/yamlutils v0.33.0 // indirect
-	github.com/go-openapi/validate v1.2.3 // indirect
+	github.com/go-openapi/validate v1.3.0 // indirect
 	github.com/go-sprout/sprout v1.1.2 // indirect
 	github.com/go-viper/mapstructure/v2 v2.6.0 // indirect
 	github.com/gobuffalo/flect v1.0.3 // indirect
