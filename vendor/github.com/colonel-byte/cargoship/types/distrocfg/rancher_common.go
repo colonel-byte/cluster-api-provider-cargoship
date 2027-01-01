@@ -19,8 +19,11 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -31,6 +34,7 @@ import (
 	"github.com/colonel-byte/cargoship/pkg/riglogger"
 	"github.com/k0sproject/dig"
 	"github.com/zarf-dev/zarf/src/pkg/logger"
+	"github.com/zarf-dev/zarf/src/pkg/transform"
 	"gopkg.in/yaml.v3"
 )
 
@@ -111,6 +115,9 @@ const (
 	keyDisable = "disable"
 	// keyETCD passes flags through to etcd. Controllers only.
 	keyETCD = "etcd-arg"
+	// keyEmbeddedRegistry is the config.yaml key that turns on the engine's embedded registry
+	// mirror (Spegel). Servers only.
+	keyEmbeddedRegistry = "embedded-registry"
 	// keyEndpoint is the mirrors key holding the addresses to pull from, in order.
 	keyEndpoint = "endpoint"
 	// keyIdentityToken is the auth key holding a token the registry issued, as opposed to a
@@ -176,10 +183,11 @@ const (
 // we look at `.spec.config.engine.config`, to determine the the globally shared config across all nodes
 // audit-config.yaml:
 // we look at `.spec.config.engine.audit`, to determine the kubelet audit settings. There is no validation done at this time, please reference: https://kubernetes.io/docs/reference/config-api/apiserver-audit.v1/#audit-k8s-io-v1-Policy
-// if `.spec.config.engine.audit` is present we will add/overwrite "audit-policy-file" with the value of "/etc/rancher/(rke2|k3s)/audit-config.yaml"
+// if `.spec.config.engine.audit` is present we will add/overwrite "audit-policy-file" with the value of "/etc/rancher/rke2/audit.yaml"
 // pss.yaml:
 // we look at `.spec.config.engine.podSecurity`, to determine the "pod security admission" that will be enforced by the kubelet. There is no validation done at this time, please reference: https://kubernetes.io/docs/concepts/security/pod-security-admission/
-// if `.spec.config.engine.podSecurity` is present we will add/overwrite "pod-security-admission-config-file" with the value of "/etc/rancher/(rke2|k3s)/pss.yaml"
+// if `.spec.config.engine.podSecurity` is present we will add/overwrite "pod-security-admission-config-file" with the value of "/etc/rancher/rke2/pss.yaml"
+// k3s has no such keys, so there both become API server flags in "/etc/rancher/k3s/config.yaml.d/cargoship-api-policy.yaml"
 // if `.spec.config.engine.manifest` is present we will create files under
 // registries.yaml:
 // we look at the cluster document's `.spec.config.registries`, to determine registry mirrors and their credentials.
@@ -250,10 +258,11 @@ func (d *RancherCommon) ConfigureEngine(ctx context.Context, host *cluster.Host,
 		}
 	}
 
-	if len(nodeConfig.DigMapping(config.EngineAudit)) > 0 {
+	// k3s has neither key; apiPolicyDropIn sets its API server flags instead.
+	if d.ID != DistroK3S && len(nodeConfig.DigMapping(config.EngineAudit)) > 0 {
 		nodeConfig.DigMapping(config.EngineConfig)[keyAudit] = filepath.Join(filepath.Dir(d.Config), "audit.yaml")
 	}
-	if len(nodeConfig.DigMapping(config.EnginePSS)) > 0 {
+	if d.ID != DistroK3S && len(nodeConfig.DigMapping(config.EnginePSS)) > 0 {
 		nodeConfig.DigMapping(config.EngineConfig)[keyPodSec] = filepath.Join(filepath.Dir(d.Config), "pss.yaml")
 	}
 
@@ -268,13 +277,13 @@ func (d *RancherCommon) ConfigureEngine(ctx context.Context, host *cluster.Host,
 			// registry TLS and state directories of every file they hold.
 			return fmt.Errorf("failed to render the desired files for %s: %w", host, err)
 		}
+		if err := RemoveStaleFiles(host, desired); err != nil {
+			logger.From(ctx).Warn("failed to remove stale files", "host", host, "error", err)
+		}
 		for path, file := range desired {
 			if err := host.WriteFile(path, string(file.Content), file.Mode); err != nil {
 				logger.From(ctx).Warn("failed to write", "file", path)
 			}
-		}
-		if err := RemoveStaleFiles(host, d.ManagedDirs(), desired); err != nil {
-			logger.From(ctx).Warn("failed to remove stale files", "host", host, "error", err)
 		}
 	}
 
@@ -365,8 +374,17 @@ func (d *RancherCommon) engineServiceRunning(ctx context.Context, h *cluster.Hos
 func (d *RancherCommon) DesiredFiles(_ context.Context, host *cluster.Host, run cluster.RuntimeMeta, dis distro.Distro) (map[string]DesiredFile, error) {
 	files := map[string]DesiredFile{}
 
-	if len(run.Registries) > 0 {
-		b, err := marshalRegistriesYAML(buildRegistriesConfig(run.Registries))
+	var mirrorHosts []string
+	if run.ImagesControllersOnly {
+		hosts, err := embeddedRegistryMirrorHosts(dis)
+		if err != nil {
+			return nil, err
+		}
+		mirrorHosts = hosts
+	}
+
+	if len(run.Registries) > 0 || len(mirrorHosts) > 0 {
+		b, err := marshalRegistriesYAML(buildRegistriesConfig(run.Registries, mirrorHosts))
 		if err != nil {
 			return nil, err
 		}
@@ -399,6 +417,16 @@ func (d *RancherCommon) DesiredFiles(_ context.Context, host *cluster.Host, run 
 		files[filepath.Join(filepath.Dir(d.Config), "pss.yaml")] = DesiredFile{Content: b, Mode: modeConfigFile}
 	}
 
+	if host.IsController() && d.ID == DistroK3S {
+		b, err := d.apiPolicyDropIn(nodeConfig)
+		if err != nil {
+			return nil, err
+		}
+		if b != nil {
+			files[filepath.Join(d.Config+".d", "cargoship-api-policy.yaml")] = DesiredFile{Content: b, Mode: modeConfigFile}
+		}
+	}
+
 	if host.IsController() {
 		manifests, err := d.helmChartConfigs(nodeConfig)
 		if err != nil {
@@ -423,6 +451,48 @@ func (d *RancherCommon) DesiredFiles(_ context.Context, host *cluster.Host, run 
 	}
 
 	return files, nil
+}
+
+// apiPolicyDropIn renders the k3s config drop-in that points the API server at audit.yaml and pss.yaml, or nil
+// when the package sets neither. k3s has no config key of its own for them, unlike RKE2.
+//
+// It is a drop-in and not part of config.yaml so that it is synced and removed together with the files it
+// names: engine-config-sync never writes config.yaml, and k3s does not start when a named file is gone.
+func (d *RancherCommon) apiPolicyDropIn(nodeConfig dig.Mapping) ([]byte, error) {
+	dir := filepath.Dir(d.Config)
+	var flags [][2]string
+	if len(nodeConfig.DigMapping(config.EngineAudit)) > 0 {
+		// Without a log path nothing is recorded. These are RKE2's defaults, so the log also rotates.
+		flags = append(flags,
+			[2]string{"audit-policy-file", filepath.Join(dir, "audit.yaml")},
+			[2]string{"audit-log-path", filepath.Join(d.Data, "server", "logs", "audit.log")},
+			[2]string{"audit-log-maxage", "30"},
+			[2]string{"audit-log-maxbackup", "10"},
+			[2]string{"audit-log-maxsize", "100"},
+		)
+	}
+	if len(nodeConfig.DigMapping(config.EnginePSS)) > 0 {
+		flags = append(flags, [2]string{"admission-control-config-file", filepath.Join(dir, "pss.yaml")})
+	}
+
+	set := map[string]bool{}
+	for _, arg := range stringValues(nodeConfig.Dig(config.EngineConfig, keyKubeAPI)) {
+		name, _, _ := strings.Cut(strings.TrimPrefix(arg, "--"), "=")
+		set[strings.TrimRight(name, "+-")] = true
+	}
+
+	// A flag the package already passes wins.
+	var args []string
+	for _, flag := range flags {
+		if !set[flag[0]] {
+			args = append(args, flag[0]+"="+flag[1])
+		}
+	}
+	if len(args) == 0 {
+		return nil, nil
+	}
+	// The trailing + adds to the list in config.yaml, which the drop-in would otherwise replace.
+	return marshalYAML(dig.Mapping{keyKubeAPI + "+": args})
 }
 
 // manifestDir is where the engine reads the manifests it applies on startup and watches for
@@ -497,7 +567,7 @@ func (d *RancherCommon) helmChartConfigs(nodeConfig dig.Mapping) (map[string]Des
 // release: a chart dropped from the package has its file pruned from the manifest directory,
 // and the helm controller answers a deleted HelmChart by uninstalling the workload. That is the
 // intended behaviour -- a package is the description of what the cluster runs -- but it is the
-// reason this file's name is globbed by ManagedDirs rather than left for a human to clean up.
+// reason this file is recorded and pruned rather than left for a human to clean up.
 func (d *RancherCommon) helmCharts(cfg distro.Config) (map[string]DesiredFile, error) {
 	charts := cfg.DeliveredCharts()
 	if len(charts) == 0 {
@@ -565,31 +635,74 @@ func (d *RancherCommon) helmCharts(cfg distro.Config) (map[string]DesiredFile, e
 // Both are read here so a package that spells it either way behaves the same.
 func disabledCharts(nodeConfig dig.Mapping) map[string]bool {
 	disabled := map[string]bool{}
-	add := func(name string) {
+	for _, name := range stringValues(nodeConfig.DigMapping(config.EngineConfig)[keyDisable]) {
 		if name = strings.TrimSpace(name); name != "" {
 			disabled[name] = true
-		}
-	}
-
-	switch v := nodeConfig.DigMapping(config.EngineConfig)[keyDisable].(type) {
-	case string:
-		add(v)
-	case []string:
-		for _, name := range v {
-			add(name)
-		}
-	case []any:
-		for _, name := range v {
-			if s, ok := name.(string); ok {
-				add(s)
-			}
 		}
 	}
 	return disabled
 }
 
+// stringValues returns the strings in an engine setting, which may be written as one value or as a list.
+func stringValues(value any) []string {
+	switch v := value.(type) {
+	case string:
+		return []string{v}
+	case []string:
+		return v
+	case []any:
+		var values []string
+		for _, el := range v {
+			if s, ok := el.(string); ok {
+				values = append(values, s)
+			}
+		}
+		return values
+	}
+	return nil
+}
+
+// EmbeddedRegistryEnabled reports whether the package's engine config turns on the engine's
+// embedded registry mirror (Spegel). A string value is read the way the engine reads a boolean
+// flag; anything else is off.
+func EmbeddedRegistryEnabled(dis distro.Distro) bool {
+	// Dig rather than DigMapping: the latter writes missing levels into the shared mapping,
+	// and panics when the engine config is absent entirely.
+	cfg, ok := dis.Spec.Config.Engine.Dig(config.EngineConfig).(dig.Mapping)
+	if !ok {
+		return false
+	}
+	switch v := cfg[keyEmbeddedRegistry].(type) {
+	case bool:
+		return v
+	case string:
+		on, err := strconv.ParseBool(v)
+		return err == nil && on
+	default:
+		return false
+	}
+}
+
+// embeddedRegistryMirrorHosts returns the distinct registry hosts of the package's enabled
+// images, sorted. The embedded registry mirror only serves registries listed under mirrors in
+// registries.yaml, so each of these must be there for a node to pull the package's images
+// through it.
+func embeddedRegistryMirrorHosts(dis distro.Distro) ([]string, error) {
+	hosts := map[string]struct{}{}
+	for _, ref := range dis.Spec.Config.EnabledImages() {
+		img, err := transform.ParseImageRef(ref)
+		if err != nil {
+			return nil, fmt.Errorf("parsing image reference %q: %w", ref, err)
+		}
+		hosts[img.Host] = struct{}{}
+	}
+	return slices.Sorted(maps.Keys(hosts)), nil
+}
+
 // buildRegistriesConfig builds the registry mapping (mirrors/configs) rke2 and k3s read from
 // registries.yaml, based on the registry mirrors configured in `.spec.config.registries`.
+// mirrorHosts lists registries the embedded registry mirror must serve; each gets an empty
+// mirrors entry unless the operator already configured a mirror for it, which wins.
 //
 // The key names are the ones wharfie -- the library both engines parse this file with --
 // unmarshals: auth, username, password, and identity_token under auth, and ca_file, cert_file, key_file,
@@ -597,7 +710,7 @@ func disabledCharts(nodeConfig dig.Mapping) map[string]bool {
 // https://docs.rke2.io/install/private_registry. Unmarshalling is not strict, so a key spelled
 // any other way is dropped silently and the engine goes on to pull anonymously, which surfaces
 // far away from here as a 401.
-func buildRegistriesConfig(registries []cluster.Registries) dig.Mapping {
+func buildRegistriesConfig(registries []cluster.Registries, mirrorHosts []string) dig.Mapping {
 	mirrors := dig.Mapping{}
 	configs := dig.Mapping{}
 
@@ -626,6 +739,14 @@ func buildRegistriesConfig(registries []cluster.Registries) dig.Mapping {
 		}
 		if len(entry) > 0 {
 			configs[host] = entry
+		}
+	}
+
+	// A bare entry is all the embedded registry mirror needs: the engine keeps the registry's
+	// own endpoint and consults the mirror first.
+	for _, host := range mirrorHosts {
+		if _, ok := mirrors[host]; !ok {
+			mirrors[host] = dig.Mapping{}
 		}
 	}
 
@@ -753,20 +874,12 @@ func (d *RancherCommon) GetClusterCIDR(dis distro.Distro) []string {
 	}
 }
 
-// ManagedDirs returns the directories on a host cargoship prunes. For rke2 and k3s that is the
-// directory holding CA certificates, the one holding state metadata -- every file in both was
-// put there by cargoship, so a file with no entry left behind it can go -- and the engine's
-// manifest directory, which cargoship shares with the engine and where it prunes only the
-// HelmChartConfig files it writes itself.
+// ManagedDirs returns the directories cargoship created on a host: the one holding CA certificates
+// and the one holding state metadata.
 func (d *RancherCommon) ManagedDirs() []ManagedDir {
 	return []ManagedDir{
 		{Path: registryTLSDir},
 		{Path: StateDir},
-		{Path: d.manifestDir(), Glob: "*" + helmChartConfigSuffix},
-		// Separate from the entry above rather than one wider glob: the two suffixes are
-		// what tell cargoship's own files apart from the engine's bundled manifests in the
-		// same directory, and a glob loose enough to cover both would cover those too.
-		{Path: d.manifestDir(), Glob: distro.ChartManifestPrefix + "*" + distro.ChartManifestSuffix},
 	}
 }
 

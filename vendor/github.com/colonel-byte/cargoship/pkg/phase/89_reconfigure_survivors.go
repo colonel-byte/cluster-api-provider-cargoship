@@ -56,7 +56,7 @@ type ReconfigureSurvivors struct {
 	TargetHosts []string
 
 	// removed are the controllers this run is taking out, and survivors the controllers it is
-	// keeping. leader is the survivor that becomes the first controller.
+	// keeping. leader is the survivor the others join through.
 	removed   cluster.Hosts
 	survivors cluster.Hosts
 	leader    *cluster.Host
@@ -92,11 +92,12 @@ func (p *ReconfigureSurvivors) Prepare(ctx context.Context, _ *cluster.Cluster, 
 	}
 
 	// A distro that forms its cluster with a bootstrap command has no single config file with a
-	// `server:` key in it, so there is nothing here to rewrite. kubeadm is the one such distro
-	// today: its kubeadm-config.yaml is a multi-document file -- ClusterConfiguration, Init or
-	// JoinConfiguration, KubeletConfiguration -- and none of them hold the endpoint a running
-	// node uses, which lives in kubelet.conf and admin.conf. Editing it the way this phase edits
-	// an rke2 config.yaml would read one document and write back one, dropping the other two.
+	// `server:` key in it, so there is nothing here to rewrite. A k0s node joins through the load
+	// balancer, which outlives any controller. kubeadm's kubeadm-config.yaml is a multi-document
+	// file -- ClusterConfiguration, Init or JoinConfiguration, KubeletConfiguration -- and none of
+	// them hold the endpoint a running node uses, which lives in kubelet.conf and admin.conf.
+	// Editing it the way this phase edits an rke2 config.yaml would read one document and write
+	// back one, dropping the other two.
 	// Repointing a kubeadm survivor properly is https://github.com/colonel-byte/cargoship/issues/862.
 	if _, ok := p.Distro.(distrocfg.Bootstrapper); ok {
 		p.unsupported = true
@@ -107,10 +108,9 @@ func (p *ReconfigureSurvivors) Prepare(ctx context.Context, _ *cluster.Cluster, 
 		return nil
 	}
 
-	// The first surviving controller becomes the leader, which is the same election
-	// ConfigureEngine makes -- control[0] of the hosts it is given.
+	// The same election ConfigureEngine makes, among the controllers that stay.
 	if len(p.survivors) > 0 {
-		p.leader = p.survivors[0]
+		p.leader = electLeader(ctx, p.survivors, p.Distro)
 		if p.leader.Configurer != nil {
 			p.leaderURL = p.Distro.SupervisorURL(p.leader.Configurer.LongHostname(p.leader))
 		}

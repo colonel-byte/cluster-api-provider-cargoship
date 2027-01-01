@@ -417,16 +417,36 @@ type ApplyConfig struct {
 	// +optional
 	AllowDowngrade bool `json:"allowDowngrade,omitempty"`
 
-	// timeoutSeconds bounds the retry loops inside each phase. Zero takes cargoship's own
-	// default, which is 15 minutes.
+	// timeoutSeconds bounds each step of a phase: how long one batch of hosts may spend on it, and
+	// how long a retry loop inside it keeps trying. A command still running when it passes is
+	// interrupted and the converge fails, so set it above the slowest drain, package install or
+	// reboot the fleet has rather than near the usual one. Uploading files and images is not
+	// limited by it.
 	//
-	// This is not a budget for the whole converge: it is how long one phase waits for one host to
-	// get where it is going. Nothing in this controller bounds the total, on purpose -- a machine
-	// that takes eleven minutes to boot is not an error, and the reconcile that is waiting for it
-	// costs nothing.
+	// Zero sets no limit on a step, and leaves the retry loops on cargoship's own default, which
+	// is 15 minutes.
+	//
+	// This is not a budget for the whole converge: every batch of every step gets all of it.
+	// Nothing in this controller bounds the total, on purpose -- a machine that takes eleven
+	// minutes to boot is not an error, and the reconcile that is waiting for it costs nothing.
 	// +optional
 	// +kubebuilder:validation:Minimum=0
 	TimeoutSeconds int32 `json:"timeoutSeconds,omitempty"`
+
+	// uploadLimit caps how much the converge uploads per second, across all hosts together, as a
+	// size such as 512KiB, 4MiB or 1GiB. A bare number is bytes. Empty or 0 is no limit. Only
+	// file uploads count; commands and their output do not.
+	//
+	// Changing it re-converges the fleet, as every field here does.
+	// +optional
+	// +kubebuilder:validation:MaxLength=16
+	// +kubebuilder:validation:Pattern=`^[0-9]+(\.[0-9]+)? ?([KMGT]i?B|B)?$`
+	UploadLimit string `json:"uploadLimit,omitempty"`
+
+	// nodeReady is how a node has to look after its engine restarts, or after a reboot for a
+	// kernel module, before the converge moves on to the next one.
+	// +optional
+	NodeReady NodeReadyConfig `json:"nodeReady,omitempty,omitzero"`
 
 	// driftIntervalSeconds is how often a converged fleet is re-converged to catch drift. Zero
 	// takes 600.
@@ -447,6 +467,21 @@ type ApplyConfig struct {
 	// +optional
 	// +kubebuilder:validation:Enum=Drift;Immediate
 	CredentialRotation string `json:"credentialRotation,omitempty"`
+}
+
+// NodeReadyConfig sets how a restarted node is checked before a converge moves on.
+type NodeReadyConfig struct {
+	// intervalSeconds is the time between two checks. Zero takes cargoship's own default, which
+	// is 10.
+	// +optional
+	// +kubebuilder:validation:Minimum=0
+	IntervalSeconds int32 `json:"intervalSeconds,omitempty"`
+
+	// passes is how many checks in a row have to find the node Ready. One that does not starts
+	// the count again. Zero takes cargoship's own default, which is 3.
+	// +optional
+	// +kubebuilder:validation:Minimum=0
+	Passes int32 `json:"passes,omitempty"`
 }
 
 // The credentialRotation values, spelled out so the controller and the schema cannot drift.
@@ -657,7 +692,7 @@ type DistroStatus struct {
 	// +kubebuilder:validation:MaxItems=32
 	AvailableVersions []string `json:"availableVersions,omitempty"`
 
-	// engine is the distro engine the package carries: k3s, rke2, or upstream.
+	// engine is the distro engine the package carries: k3s, rke2, upstream, or k0s.
 	// +optional
 	// +kubebuilder:validation:MaxLength=32
 	Engine string `json:"engine,omitempty"`

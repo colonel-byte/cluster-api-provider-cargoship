@@ -204,7 +204,7 @@ github.com/cloudflare/circl/sign/slhdsa
 github.com/cloudflare/circl/simd/keccakf1600
 github.com/cloudflare/circl/xof
 github.com/cloudflare/circl/xof/k12
-# github.com/colonel-byte/cargoship v0.49.4
+# github.com/colonel-byte/cargoship v0.50.0
 ## explicit; go 1.27.4
 github.com/colonel-byte/cargoship/api
 github.com/colonel-byte/cargoship/api/colonel-byte.dev/v1alpha1
@@ -222,6 +222,9 @@ github.com/colonel-byte/cargoship/pkg/contentstore
 github.com/colonel-byte/cargoship/pkg/distro
 github.com/colonel-byte/cargoship/pkg/engineconfig/extract
 github.com/colonel-byte/cargoship/pkg/engineconfig/gen
+github.com/colonel-byte/cargoship/pkg/engineconfig/gen/k0s/v1_35
+github.com/colonel-byte/cargoship/pkg/engineconfig/gen/k0s/v1_36
+github.com/colonel-byte/cargoship/pkg/engineconfig/gen/k0s/v1_37
 github.com/colonel-byte/cargoship/pkg/engineconfig/gen/k3s/v1_31
 github.com/colonel-byte/cargoship/pkg/engineconfig/gen/k3s/v1_35
 github.com/colonel-byte/cargoship/pkg/engineconfig/gen/k3s/v1_36
@@ -249,6 +252,7 @@ github.com/colonel-byte/cargoship/pkg/retry
 github.com/colonel-byte/cargoship/pkg/riglogger
 github.com/colonel-byte/cargoship/pkg/schema
 github.com/colonel-byte/cargoship/pkg/signing
+github.com/colonel-byte/cargoship/pkg/throttle
 github.com/colonel-byte/cargoship/pkg/utils
 github.com/colonel-byte/cargoship/pkg/zarfpackage
 github.com/colonel-byte/cargoship/pkg/zarfstate

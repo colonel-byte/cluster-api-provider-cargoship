@@ -79,8 +79,14 @@ type Options struct {
 	ControlPlaneReplicas int
 	// ControlPlaneInitialized says an earlier converge already brought the control plane up.
 	ControlPlaneInitialized bool
-	// Timeout bounds the retry loops inside each phase. Zero takes cargoship's own default.
+	// Timeout bounds one batch of hosts on one step, and each retry loop. Zero leaves steps unbounded.
 	Timeout time.Duration
+	// UploadLimit caps file uploads per second across all hosts, as a size such as 4MiB. Empty is unlimited.
+	UploadLimit string
+	// NodeReadyInterval is the time between two checks of a restarted node. Zero takes cargoship's default.
+	NodeReadyInterval time.Duration
+	// NodeReadyPasses is how many checks in a row have to find it Ready. Zero takes cargoship's default.
+	NodeReadyPasses int
 }
 
 // Paths are the two directories cargoship needs to be writable.
@@ -198,10 +204,13 @@ func Apply(ctx context.Context, inv *Inventory, opts Options) (*Run, error) {
 		Layout:      layout,
 		Concurrency: opts.Concurrency,
 		Timeout:     opts.Timeout,
+		UploadLimit: opts.UploadLimit,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("unable to build the phase manager: %w", err)
 	}
+	// A field rather than a ManagerOptions entry, which is how cargoship's own apply command sets it.
+	manager.NodeReady = phase.NodeReady{Interval: opts.NodeReadyInterval, Passes: opts.NodeReadyPasses}
 
 	// After NewManager, because that is what applies the cluster's values to the engine config.
 	if err := checkK3SDatastore(&layout.Distro, opts); err != nil {

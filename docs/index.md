@@ -90,7 +90,7 @@ spec:
         kind: VSphereMachineTemplate
         name: fleet-cp
   clusterConfig:
-    # cargoship's own spec.config, verbatim: tlsSan, trust, registries, profiles, values.
+    # cargoship's own spec.config, verbatim: tlsSan, trust, images, registries, profiles, values.
     values:
       cni: cilium
     profiles:
@@ -102,11 +102,19 @@ spec:
     modifyHosts: true
     modifyFirewall: true
     labelNodes: true
+    # Optional. Cap what the converge uploads per second, across the whole fleet:
+    #   uploadLimit: 4MiB
+    # And how a restarted node is checked before the next one goes down - these are the defaults:
+    #   nodeReady:
+    #     intervalSeconds: 10
+    #     passes: 3
 ```
 
 Workers come from an ordinary `MachineDeployment` pointing at a `CargoshipConfigTemplate`. **The deployment's name is the cargoship profile**, so the `gpu` deployment below picks up the `gpu` profile above - its node labels, taints, firewall rules and concurrency - with nothing else to wire together. From a [`ClusterClass`](guides/clusterclass.md) it is the machine-deployment class name instead, because Cluster API generates the object's name and carries the class in a label.
 
 A K3s package needs a shared datastore for more than one controller: `cluster-init: true` or `datastore-endpoint` under its `spec.config.engine.config`, either written there or set through `clusterConfig.values` where the package maps or templates it. K3s otherwise defaults to SQLite, which a second controller cannot join, so a new cluster with `replicas` above one and neither key is refused on the `Converged` condition before any host is touched. RKE2 always runs etcd and needs neither.
+
+A package that lists kernel modules under its `spec.config.os.kernel` has them enabled by the converge, and **a host missing one is rebooted**. Hosts go one at a time, a host already in the cluster is drained first and has to be `Ready` again before the next goes down, and no controller is rebooted while another is down. That includes a fleet that is already running: converges before cargoship v0.50.0 never enabled the modules, so the first converge after upgrading this provider drains and reboots every host whose image does not already carry `/etc/modules-load.d/<module>.conf` for each one. Each host's drain, reboot and return to `Ready` has to fit inside `spec.apply.timeoutSeconds` where that is set.
 
 `spec.controlPlaneEndpoint.host` reaches the package as well as the inventory. The converge writes it to cargoship's `spec.config.loadbalancer` - a `loadbalancer` in `clusterConfig` is ignored, because the endpoint is the Cluster API contract field for it - and an install-time template inside the package reads the same address as `{{ .Cluster.LoadBalancer }}`. So a package carrying its own kube-vip static pod advertises exactly the endpoint this control plane publishes, with the address written once and nothing to reconcile. Set it even for a single controller: with `controlPlaneEndpoint` empty the controller falls back to the first control-plane machine's address, which is right for one node and hands such a package a node IP to advertise as a VIP.
 

@@ -62,8 +62,9 @@ type DistroConfig struct {
 	Architecture string `json:"architecture,omitempty" mapstructure:"architecture"`
 	// TempDirectory the directory where we store stuff before deleting them
 	TempDirectory string `json:"tmp_dir,omitempty" mapstructure:"tmp_dir" jsonschema:"default=/tmp"`
-	// Timeout the longest we will run long ran tasks before failing
-	Timeout string `json:"timeout,omitempty" mapstructure:"timeout" jsonschema:"default=20m"`
+	// Timeout how long one batch of hosts may spend on a step before the run fails, as a duration such as 45m.
+	// Uploading files and images to the hosts is not limited by it.
+	Timeout string `json:"timeout,omitempty" mapstructure:"timeout" jsonschema:"default=60m"`
 	// AgeOpts are the age keys used to encrypt and decrypt registry credentials
 	AgeOpts AgeOptions `json:"age,omitempty" mapstructure:"age"`
 }
@@ -105,9 +106,11 @@ type DistroOptions struct {
 	OCIConcurrency int `json:"oci_concurrency,omitempty" mapstructure:"oci_concurrency"`
 	// Concurrency how many nodes we will try to interact with at a time, 0 means that all nodes will be done at once
 	Concurrency int `json:"concurrency,omitempty" mapstructure:"concurrency" jsonschema:"minimum=0"`
-	// FirewallUpdate whether we will update the host firewall
+	// UploadLimit is the most apply and prepare upload per second, across all hosts together, as a size such as 512KiB, 4MiB or 1GiB. Empty or 0 is no limit. Only file uploads count; commands and their output do not
+	UploadLimit string `json:"upload_limit,omitempty" mapstructure:"upload_limit" jsonschema:"example=512KiB,example=4MiB,example=1GiB"`
+	// FirewallUpdate whether apply updates the host firewall
 	FirewallUpdate bool `json:"firewall,omitempty" mapstructure:"firewall"`
-	// HostUpdate whether we will update the etc host file
+	// HostUpdate whether apply updates the /etc/hosts file on every host
 	HostUpdate bool `json:"hosts,omitempty" mapstructure:"hosts"`
 	// AllowUnmanagedNodes whether an apply continues when the cluster holds a node that no host
 	// in the config accounts for
@@ -122,6 +125,9 @@ type DistroOptions struct {
 	// KubeConfig path of the kubeconfig file the admin creds are merged into, the standard
 	// location -- KUBECONFIG, else ~/.kube/config -- when empty
 	KubeConfig string `json:"kubeconfig,omitempty" mapstructure:"kubeconfig"`
+	// SetCurrentContext whether kube-config, apply and engine-config-sync make the cluster the
+	// current context of the kubeconfig they update. When false the current context is left as it was
+	SetCurrentContext bool `json:"set_current_context,omitempty" mapstructure:"set_current_context" jsonschema:"default=true"`
 	// ReceiptPath is where the lifecycle commands -- apply, prepare, reset and
 	// engine-config-sync -- write the structured JSON record of a run, empty for no receipt.
 	// Equivalent to --receipt-path, and templated the same way: {command} expands to the
@@ -131,18 +137,28 @@ type DistroOptions struct {
 	// WorkerConcurrency number of worker nodes that will be upgraded at once, as a fixed count
 	// ("5") or a percentage of the batch ("25%")
 	WorkerConcurrency string `json:"worker_concurrency,omitempty" mapstructure:"worker_concurrency" jsonschema:"oneof_type=string;integer" jsonschema_extras:"examples=1,examples=5,examples=25%,examples=100%"`
+	// NodeReady is how a node has to look after its engine restarts before apply and engine-config-sync move on to the next one
+	NodeReady NodeReadyOptions `json:"node_ready,omitempty" mapstructure:"node_ready"`
 	// Retry how many times an operation is retried before the run fails, including a
 	// package push to an OCI registry -- it is what --retries defaults to on publish
 	// and sign
 	Retry int `json:"retry,omitempty" mapstructure:"retry" jsonschema:"minimum=0"`
 	// Type of distro we are interacting with
-	Type string `json:"type,omitempty" mapstructure:"type" jsonschema:"enum=rke2,enum=k3s,enum=upstream"`
+	Type string `json:"type,omitempty" mapstructure:"type" jsonschema:"enum=rke2,enum=k3s,enum=upstream,enum=k0s"`
 	// Output the folder that we will create the distro tar balls in
 	Output string `json:"output,omitempty" mapstructure:"output"`
 	// Verify the Cargoship package signature
 	Verify string `json:"verify,omitempty" mapstructure:"-" jsonschema:"enum=never,enum=if-possible,enum=always"` // mapstructure:"-": common_verify.go needs v.IsSet to distinguish "unset" from "set to zero value" (never read from the resolved struct)
 	// PublicKey path to public key file for validating signed packages
 	PublicKey string `json:"public_key,omitempty" mapstructure:"public_key"`
+}
+
+// NodeReadyOptions sets how a restarted node is checked before a rollout moves on.
+type NodeReadyOptions struct {
+	// Interval is the time between two checks, as a Go duration
+	Interval string `json:"interval,omitempty" mapstructure:"interval" jsonschema:"default=10s,example=5s,example=30s"`
+	// Passes is how many checks in a row have to find the node Ready. One that does not starts the count again
+	Passes int `json:"passes,omitempty" mapstructure:"passes" jsonschema:"minimum=1,default=3"`
 }
 
 // DistroCreateOptions holds the values for the `.distro.create` section of the config file
@@ -182,6 +198,8 @@ type DistroPublishOptions struct {
 	SigningKey string `json:"signing_key,omitempty" mapstructure:"signing_key" jsonschema:"example=/home/runner/.cosign/sign.key,example=env://COSIGN_PRIVATE_KEY"`
 	// SigningKeyPassword the password for the private key used for signing
 	SigningKeyPassword string `json:"signing_key_password,omitempty" mapstructure:"signing_key_password" jsonschema_extras:"x-sensitive=true"`
+	// ArchTags also tags a published package once per architecture, as TAG-ARCH, for a client such as Zarf that cannot read the index the tag names. Honoured by publish, by mirror --publish, and by sign when it publishes.
+	ArchTags bool `json:"arch_tags,omitempty" mapstructure:"arch_tags" jsonschema:"default=true"`
 }
 
 // RegistryOverrideMap maps a source registry to the registry cargoship uses instead.

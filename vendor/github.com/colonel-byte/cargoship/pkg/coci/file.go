@@ -25,6 +25,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/colonel-byte/cargoship/api"
 	"github.com/colonel-byte/cargoship/pkg/helpers"
 	"github.com/mholt/archives"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
@@ -44,10 +45,11 @@ import (
 // picks a member out of a layer that is itself an archive.
 type FileSelector struct {
 	// Arch is the platform architecture to resolve, for a reference that is an image index.
-	// It may be empty for an artifact published as a single manifest.
+	// It may be empty for an artifact published as a single manifest, and is api.ArchNone for
+	// content that is the same on every platform, which takes the first one by name.
 	Arch string
-	// Layer names a layer by its org.opencontainers.image.title annotation. It is required
-	// when the manifest carries more than one layer.
+	// Layer names a layer by its org.opencontainers.image.title annotation, or by its digest
+	// when it has no title. It is required when the manifest carries more than one layer.
 	Layer string
 	// ExtractPath is a path inside the selected layer, for a layer that is an archive. The
 	// layer must carry a title, because the archive format is identified from its file name.
@@ -71,8 +73,8 @@ var (
 	// than one architecture and the selector named none.
 	ErrArchRequired = errors.New("no single architecture was selected")
 	// ErrLayerRequired is returned when the resolved manifest carries more than one layer and
-	// the selector named no layer title.
-	ErrLayerRequired = errors.New("no layer title was selected")
+	// the selector named none.
+	ErrLayerRequired = errors.New("no layer was selected")
 )
 
 // maxReportedLayerTitles caps how many titles an error lists. A per-file artifact can carry
@@ -420,6 +422,8 @@ func FileArches(ctx context.Context, ref string, opts FileOptions) ([]ArtifactPl
 type LayerListing struct {
 	// Titles is every titled layer of the manifest read, sorted.
 	Titles []string
+	// Layers is every layer of that manifest, titled or not, in the manifest's order.
+	Layers []ocispec.Descriptor
 	// Arch is the architecture whose manifest was read. It is empty for an artifact published
 	// as a single manifest, which has no architecture to report.
 	Arch string
@@ -473,6 +477,7 @@ func FileLayers(ctx context.Context, ref string, arch string, opts FileOptions) 
 	if err != nil {
 		return LayerListing{}, fmt.Errorf("unable to read the manifest of %s: %w", ref, err)
 	}
+	listing.Layers = manifest.Layers
 	for _, layer := range manifest.Layers {
 		if title := layer.Annotations[ocispec.AnnotationTitle]; title != "" {
 			listing.Titles = append(listing.Titles, title)
@@ -485,6 +490,9 @@ func FileLayers(ctx context.Context, ref string, arch string, opts FileOptions) 
 // layerListingChild picks the index child to read titles from, reporting whether it was
 // assumed rather than asked for.
 func layerListingChild(ref string, index ocispec.Index, arch string) (ocispec.Descriptor, bool, error) {
+	if arch == string(api.ArchNone) {
+		arch = ""
+	}
 	var candidates []ocispec.Descriptor
 	for _, child := range index.Manifests {
 		if child.Platform == nil || !acceptedPlatformOS[child.Platform.OS] {
@@ -634,6 +642,18 @@ func resolveManifest(ctx context.Context, remote *Remote, ref string, arch strin
 		return nil, fmt.Errorf("%s is an index over %s: %w", ref, indexArches(index), ErrArchRequired)
 	}
 
+	if arch == string(api.ArchNone) {
+		child, _, err := layerListingChild(ref, index, arch)
+		if err != nil {
+			return nil, err
+		}
+		manifest, err := remote.FetchManifest(ctx, child)
+		if err != nil {
+			return nil, fmt.Errorf("unable to read the %s manifest of %s: %w", child.Platform.Architecture, ref, err)
+		}
+		return manifest, nil
+	}
+
 	var matched []ocispec.Descriptor
 	for _, child := range index.Manifests {
 		if child.Platform == nil || child.Platform.Architecture != arch {
@@ -717,22 +737,27 @@ func indexArches(index ocispec.Index) string {
 // docs/agent/choice-oci-file-source.md.
 func selectLayer(ref string, sel FileSelector, manifest *ocispec.Manifest) (ocispec.Descriptor, error) {
 	if sel.Layer != "" {
-		desc := spec.LocateLayer(manifest, sel.Layer)
-		if spec.IsEmptyDescriptor(desc) {
-			return ocispec.Descriptor{}, fmt.Errorf("%s carries no layer titled %q; it carries %s", ref, sel.Layer, layerTitles(manifest))
+		if desc := spec.LocateLayer(manifest, sel.Layer); !spec.IsEmptyDescriptor(desc) {
+			return desc, nil
 		}
-		return desc, nil
+		// A container image's layers have no titles, so a digest is the only way to name one.
+		for _, layer := range manifest.Layers {
+			if layer.Digest.String() == sel.Layer {
+				return layer, nil
+			}
+		}
+		return ocispec.Descriptor{}, fmt.Errorf("%s carries no layer titled %q, or with that digest; it carries %s", ref, sel.Layer, layerNames(manifest))
 	}
 	if len(manifest.Layers) == 1 {
 		return manifest.Layers[0], nil
 	}
 	return ocispec.Descriptor{}, fmt.Errorf("%s carries %d layers, so the reference alone does not name one file and %w; it carries %s",
-		ref, len(manifest.Layers), ErrLayerRequired, layerTitles(manifest))
+		ref, len(manifest.Layers), ErrLayerRequired, layerNames(manifest))
 }
 
-// layerTitles lists what an artifact's layers are titled, for an error that would otherwise
-// leave a reader to go and look.
-func layerTitles(manifest *ocispec.Manifest) string {
+// layerNames lists what an artifact's layers can be selected by, for an error that would
+// otherwise leave a reader to go and look: their titles, or their digests when none has one.
+func layerNames(manifest *ocispec.Manifest) string {
 	titles := make([]string, 0, len(manifest.Layers))
 	for _, layer := range manifest.Layers {
 		if title := layer.Annotations[ocispec.AnnotationTitle]; title != "" {
@@ -740,9 +765,15 @@ func layerTitles(manifest *ocispec.Manifest) string {
 		}
 	}
 	if len(titles) == 0 {
-		return "no titled layers"
+		for _, layer := range manifest.Layers {
+			titles = append(titles, layer.Digest.String())
+		}
+	} else {
+		slices.Sort(titles)
 	}
-	slices.Sort(titles)
+	if len(titles) == 0 {
+		return "no layers"
+	}
 	if len(titles) > maxReportedLayerTitles {
 		return fmt.Sprintf("%s and %d more", strings.Join(titles[:maxReportedLayerTitles], ", "), len(titles)-maxReportedLayerTitles)
 	}

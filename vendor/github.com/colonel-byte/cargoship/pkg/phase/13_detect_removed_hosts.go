@@ -75,6 +75,20 @@ type DetectRemovedHosts struct {
 	// operator needs a way to say the extra nodes are deliberate.
 	AllowUnmanaged bool
 	leader         *cluster.Host
+	// down holds the controllers with an engine installed when none of them is running it.
+	down cluster.Hosts
+}
+
+// controllerDown is what the operator is told about each controller in down.
+const controllerDown = "engine installed but not running, so nodes missing from the config were not checked for: investigate this controller"
+
+// Warnings repeats the skipped check in the recap and the receipt. See warningReporter in 05_manager.go.
+func (p *DetectRemovedHosts) Warnings() []Warning {
+	var out []Warning
+	for _, h := range p.down {
+		out = append(out, Warning{Host: h.ConfiguredAddress(), Reason: controllerDown})
+	}
+	return out
 }
 
 // Title for the phase
@@ -95,22 +109,26 @@ func (p *DetectRemovedHosts) ReadOnly() string {
 // Prepare the phase.
 //
 // The leader is any host in the config already running the controller service, which is the same
-// way the label and delete phases find one. Nothing is running on a first install, so there is no
-// leader, and ShouldRun turns the phase off: a cluster that does not exist yet cannot have had a
-// host removed from it.
+// way the label and delete phases find one. On a first install there is no leader and no engine, and
+// ShouldRun turns the phase off: a cluster that does not exist yet cannot have had a host removed
+// from it. An engine with no leader is a cluster that is stopped or still starting, and Run warns.
 func (p *DetectRemovedHosts) Prepare(ctx context.Context, _ *cluster.Cluster, _ *distro.Distro) error {
 	control := p.manager.Config.Spec.Hosts.Filter(func(h *cluster.Host) bool {
 		return h.IsController() && h.ServiceIsRunning(ctx, p.Distro.GetControllerService())
 	})
 	if len(control) > 0 {
 		p.leader = control[0]
+		return nil
 	}
+	p.down = p.manager.Config.Spec.Hosts.Filter(func(h *cluster.Host) bool {
+		return h.IsController() && h.Metadata.DistroVersion != UnknownVersion
+	})
 	return nil
 }
 
-// ShouldRun is true once there is a running controller to ask
+// ShouldRun is true once there is a running controller to ask, or an installed one to warn about
 func (p *DetectRemovedHosts) ShouldRun() bool {
-	return p.leader != nil
+	return p.leader != nil || len(p.down) > 0
 }
 
 // Run the phase.
@@ -120,7 +138,14 @@ func (p *DetectRemovedHosts) ShouldRun() bool {
 // an unreachable cluster as a refusal would turn a transient failure into a failed apply that had
 // nothing to do with removals. Those cases warn and continue.
 func (p *DetectRemovedHosts) Run(ctx context.Context) error {
-	nodes, err := p.listNodes()
+	if p.leader == nil {
+		for _, h := range p.down {
+			logger.From(ctx).Warn(controllerDown, "host", h, "service", p.Distro.GetControllerService())
+		}
+		return nil
+	}
+
+	nodes, err := listClusterNodes(p.leader, p.Distro)
 	if err != nil {
 		logger.From(ctx).Warn("cannot check for removed hosts, skipping the check", "error", err)
 		return nil
@@ -145,7 +170,7 @@ func (p *DetectRemovedHosts) Run(ctx context.Context) error {
 // kubectlNodeList is the subset of `kubectl get nodes -o json` this phase reads.
 //
 // The node list arrives as JSON from kubectl on the leader rather than from an API
-// client, so decoding it needs a shape, not the Kubernetes API types. Four fields are
+// client, so decoding it needs a shape, not the Kubernetes API types. Five fields are
 // read; depending on k8s.io/api for them linked the whole core/v1 group into the
 // binary for a struct this file can spell in twelve lines.
 type kubectlNodeList struct {
@@ -155,8 +180,9 @@ type kubectlNodeList struct {
 // kubectlNode is one node in that list.
 type kubectlNode struct {
 	Metadata struct {
-		Name   string            `json:"name"`
-		Labels map[string]string `json:"labels"`
+		Name        string            `json:"name"`
+		Labels      map[string]string `json:"labels"`
+		Annotations map[string]string `json:"annotations"`
 	} `json:"metadata"`
 	Status struct {
 		Addresses []kubectlNodeAddress `json:"addresses"`
@@ -170,15 +196,13 @@ type kubectlNodeAddress struct {
 	Address string `json:"address"`
 }
 
-// listNodes returns every node joined to the cluster, read with kubectl on the leader.
-func (p *DetectRemovedHosts) listNodes() ([]kubectlNode, error) {
-	if p.leader == nil {
+// listClusterNodes returns every node joined to the cluster, read with kubectl on the leader.
+func listClusterNodes(leader *cluster.Host, d distrocfg.Distro) ([]kubectlNode, error) {
+	if leader == nil {
 		return nil, ErrNoControllers
 	}
 
-	out, err := p.leader.SudoExecOutput(
-		p.Distro.KubectlCmdf(p.leader, p.Distro.DataDirPath(), listNodes),
-	)
+	out, err := leader.SudoExecOutput(d.KubectlCmdf(leader, d.DataDirPath(), listNodes))
 	if err != nil {
 		return nil, fmt.Errorf("failed to list nodes: %w", err)
 	}
