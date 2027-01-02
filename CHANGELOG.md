@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.1](https://github.com/colonel-byte/cluster-api-provider-cargoship/compare/v0.17.0...v0.17.1) (2027-01-02)
+
+
+### Miscellaneous
+
+* **deps:** update module github.com/bodgit/sevenzip to v1.6.12 ([#390](https://github.com/colonel-byte/cluster-api-provider-cargoship/issues/390)) ([a3d7786](https://github.com/colonel-byte/cluster-api-provider-cargoship/commit/a3d7786923d8d8667ccdd47e35a36cb05d46031d))
+
 ## [0.17.0](https://github.com/colonel-byte/cluster-api-provider-cargoship/compare/v0.16.0...v0.17.0) (2027-01-01)
 
 
