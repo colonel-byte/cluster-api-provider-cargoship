@@ -19,8 +19,10 @@ type SchemaValidatorOptions struct {
 	skipSchemataResult            bool
 	applyDefaults                 bool   // a missing property with a default counts as present
 	nullableExtensions            bool   // accept null next to "x-nullable: true" or "x-isnullable: true"
-	specPath                      string // the location of the root schema, when it is a spec: relative $ref are resolved from there
+	relativeBase                  string // the location of the root schema: relative $ref are resolved from there
 	pathLoaderWithOptions         func(string, ...loading.Option) (json.RawMessage, error)
+
+	regexpEngine *RegexpEngine // nil for the standard library
 
 	// expansions holds the schemas already expanded. All the validators that share it have the same root schema.
 	expansions *expansionCache
@@ -37,6 +39,9 @@ type SchemaValidatorOptions struct {
 type Option func(*SchemaValidatorOptions)
 
 // EnableObjectArrayTypeCheck activates the swagger rule: an items must be in type: array.
+//
+// The rule applies to data that is itself a schema,
+// i.e. when the schema to validate against declares the properties "type" and "items".
 func EnableObjectArrayTypeCheck(enable bool) Option {
 	return func(svo *SchemaValidatorOptions) {
 		svo.EnableObjectArrayTypeCheck = enable
@@ -44,6 +49,8 @@ func EnableObjectArrayTypeCheck(enable bool) Option {
 }
 
 // EnableArrayMustHaveItemsCheck activates the swagger rule: an array must have items defined.
+//
+// The rule applies to the same data as [EnableObjectArrayTypeCheck].
 func EnableArrayMustHaveItemsCheck(enable bool) Option {
 	return func(svo *SchemaValidatorOptions) {
 		svo.EnableArrayMustHaveItemsCheck = enable
@@ -104,10 +111,29 @@ func WithApplyDefaults(enable bool) Option {
 //
 // One important use is confining loading of untrusted input: build the loader with loading.WithRoot
 // (to confine local reads) and loading.WithHTTPClient (to restrict remote fetches), or use a
-// restricted loader from go-openapi/loads. Left unset, the spec package default loader is used.
+// restricted loader from go-openapi/loads.
+//
+// By default, [NewSpecValidator] uses the loader of the document to validate, see [loads.Document.Loader].
+// [NewSchemaValidator] and [AgainstSchema] don't know the document: they use the default loader of the spec package.
 func WithPathLoader(loader func(string, ...loading.Option) (json.RawMessage, error)) Option {
 	return func(svo *SchemaValidatorOptions) {
 		svo.pathLoaderWithOptions = loader
+	}
+}
+
+// WithRelativeBase sets the location of the root schema: a path to a file, not a directory, or a URL.
+//
+// Relative $ref to other documents are resolved from there. Use it with a schema or a spec split in several files.
+// By default, they are resolved from the current directory, and validators panic if they can't resolve a $ref.
+//
+// The root schema stands for the document at this location: a $ref from another document back to this one
+// is resolved in the root schema. To validate against a schema from a spec,
+// call [NewSchemaValidator] with the spec as the root schema. [AgainstSchema] only knows the schema.
+//
+// [NewSpecValidator] ignores this option: it uses the location of the document to validate.
+func WithRelativeBase(location string) Option {
+	return func(svo *SchemaValidatorOptions) {
+		svo.relativeBase = location
 	}
 }
 
@@ -121,6 +147,8 @@ func (svo SchemaValidatorOptions) Options() []Option {
 		WithSkipSchemataResult(svo.skipSchemataResult),
 		WithApplyDefaults(svo.applyDefaults),
 		WithPathLoader(svo.pathLoaderWithOptions),
+		WithRelativeBase(svo.relativeBase),
+		WithRegexpEngine(svo.regexpEngine),
 	}
 }
 

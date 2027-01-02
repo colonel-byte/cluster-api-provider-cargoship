@@ -7,6 +7,7 @@ package validate
 // This must be done while keeping CI intact with all tests and test coverage
 
 import (
+	stderrors "errors"
 	"reflect"
 	"strconv"
 	"strings"
@@ -164,8 +165,14 @@ func (h *errorHelper) addPointerError(res *Result, err error, ref string, fromPa
 
 // addPointerErrorAt provides more context on error messages reported by the
 // jsonpointer package, by altering the passed Result.
+//
+// ref is empty when the failed $ref is nested, e.g. in the schema of a parameter. The error tells which one it is.
 func (h *errorHelper) addPointerErrorAt(res *Result, at pathSegments, err error, ref string, fromPath string) *Result {
 	if err != nil {
+		var unresolved *spec.UnresolvedRefError
+		if ref == "" && stderrors.As(err, &unresolved) {
+			ref = unresolved.Ref.String()
+		}
 		res.addErrorsAt(at, cannotResolveRefMsg(fromPath, ref, err))
 	}
 
@@ -324,11 +331,11 @@ func (h *paramHelper) resolveParam(path, method, operationID string, param *spec
 	res := new(Result)
 	isRef := param.Ref.String() != ""
 
-	err := spec.ExpandParameterWithOptions(param, s.spec.Spec(), nil, s.schemaOptions.expandOptions(s.spec.SpecFilePath()))
+	err := spec.ExpandParameterWithOptions(param, s.spec.Spec(), nil, s.expandOptions())
 	if err != nil { // Safeguard
 		// NOTE: we may enter here when the whole parameter is an unresolved $ref
 		refPath := strings.Join([]string{"\"" + path + "\"", method}, ".")
-		errorHelp.addPointerErrorAt(res, s.parameterPath(path, method, param.In, param.Name), err, param.Ref.String(), refPath)
+		errorHelp.addPointerErrorAt(res, s.parameterPath(path, method, param.In, param.Name), s.explainRefError(err), param.Ref.String(), refPath)
 		return nil, res
 	}
 
@@ -378,10 +385,10 @@ func (r *responseHelper) expandResponseRef(
 	// Ensure response is expanded
 	res := new(Result)
 
-	err := spec.ExpandResponseWithOptions(response, s.spec.Spec(), nil, s.schemaOptions.expandOptions(s.spec.SpecFilePath()))
+	err := spec.ExpandResponseWithOptions(response, s.spec.Spec(), nil, s.expandOptions())
 	if err != nil { // Safeguard
 		// NOTE: we may enter here when the whole response is an unresolved $ref.
-		errorHelp.addPointerErrorAt(res, at, err, response.Ref.String(), path)
+		errorHelp.addPointerErrorAt(res, at, s.explainRefError(err), response.Ref.String(), path)
 		return nil, res
 	}
 
@@ -401,6 +408,15 @@ func (r *responseHelper) responseMsgVariants(
 		responseName = "response " + responseCodeAsStr
 	}
 	return responseName, responseCodeAsStr
+}
+
+// checkHeaderPattern adds an error if the pattern of a header is invalid.
+func (r *responseHelper) checkHeaderPattern(
+	res *Result, at pathSegments, operationID, header, responseName, pattern string, s *SpecValidator,
+) {
+	if _, err := s.regexpEngine.matcher(pattern); err != nil {
+		res.addErrorsAt(at, invalidPatternInHeaderMsg(operationID, header, responseName, pattern, err))
+	}
 }
 
 // checkAt runs a check on the value located at the given path, and returns its error, if any.

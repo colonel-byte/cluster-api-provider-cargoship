@@ -14,8 +14,8 @@ import (
 	"github.com/go-openapi/analysis/internal/flatten/replace"
 	"github.com/go-openapi/analysis/internal/flatten/schutils"
 	"github.com/go-openapi/analysis/internal/flatten/sortref"
+	"github.com/go-openapi/codegen/mangling"
 	"github.com/go-openapi/spec"
-	"github.com/go-openapi/swag/mangling"
 )
 
 // InlineSchemaNamer finds a new name for an inlined type.
@@ -298,9 +298,20 @@ func mangler(o *FlattenOpts) func(string) string {
 	if o.KeepNames {
 		return func(in string) string { return in }
 	}
-	m := mangling.NewNameMangler(o.ManglerOpts...)
 
-	return m.ToJSONName
+	// A symbol inside a name separates words: "v1.Pod" gives "v1Pod", not "v1DotPod".
+	opts := make([]mangling.GoOption, 0, len(o.ManglerOpts)+1)
+	opts = append(opts, mangling.WithManglerOptions(mangling.WithInnerSymbolsAsSeparators(true)))
+	opts = append(opts, o.ManglerOpts...) // the caller's options come last, to override the default
+	m := mangling.NewGoMangler(opts...)
+
+	return func(in string) string {
+		if name := m.JSONName(in); name != "" {
+			return name
+		}
+
+		return in // the mangler drops Chinese characters and Hangul: keep a name such as "日本語" unchanged
+	}
 }
 
 func nameFromRef(ref spec.Ref, o *FlattenOpts) string {

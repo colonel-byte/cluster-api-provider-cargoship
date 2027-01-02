@@ -11,9 +11,9 @@ import (
 	"strings"
 
 	"github.com/go-openapi/analysis/internal/flatten/normalize"
+	"github.com/go-openapi/codegen/mangling"
 	"github.com/go-openapi/jsonpointer"
 	"github.com/go-openapi/spec"
-	"github.com/go-openapi/swag/mangling"
 )
 
 // AllOpRefsByRef returns an index of sortable operations.
@@ -44,9 +44,15 @@ type OpRef struct {
 // OpRefs is a sortable collection of operations.
 type OpRefs []OpRef
 
-func (o OpRefs) Len() int           { return len(o) }
-func (o OpRefs) Swap(i, j int)      { o[i], o[j] = o[j], o[i] }
-func (o OpRefs) Less(i, j int) bool { return o[i].Key < o[j].Key }
+func (o OpRefs) Len() int      { return len(o) }
+func (o OpRefs) Swap(i, j int) { o[i], o[j] = o[j], o[i] }
+func (o OpRefs) Less(i, j int) bool {
+	if o[i].Key != o[j].Key {
+		return o[i].Key < o[j].Key
+	}
+
+	return o[i].Ref.String() < o[j].Ref.String() // distinct paths may share a key, e.g. "/pets" and "/pets/"
+}
 
 // Provider knows how to collect operations from a spec.
 type Provider interface {
@@ -56,13 +62,14 @@ type Provider interface {
 // GatherOperations builds a map of sorted operations from a spec.
 func GatherOperations(specDoc Provider, operationIDs []string) map[string]OpRef {
 	var oprefs OpRefs
-	mangler := mangling.NewNameMangler()
+	// A symbol inside a path separates words: "get /pets/{id}" gives "GetPetsID", not "GetSlashPetsSlashID".
+	mangler := mangling.NewGoMangler(mangling.WithManglerOptions(mangling.WithInnerSymbolsAsSeparators(true)))
 
 	for method, pathItem := range specDoc.Operations() {
 		for pth, operation := range pathItem {
 			vv := *operation
 			oprefs = append(oprefs, OpRef{
-				Key:    mangler.ToGoName(strings.ToLower(method) + " " + pth),
+				Key:    mangler.IdentExported(strings.ToLower(method) + " " + strings.TrimRight(pth, "/")), // the mangler would spell out a trailing slash
 				Method: method,
 				Path:   pth,
 				ID:     vv.ID,
@@ -84,6 +91,11 @@ func GatherOperations(specDoc Provider, operationIDs []string) map[string]OpRef 
 		oo, found := operations[nm]
 		if found && oo.Method != opr.Method && oo.Path != opr.Path {
 			nm = opr.Key
+		}
+
+		if _, taken := operations[nm]; taken {
+			// Keep both operations. Their keys may be equal: the mangler drops Chinese characters and Hangul.
+			nm = strings.ToLower(opr.Method) + " " + opr.Path
 		}
 
 		if len(operationIDs) == 0 || slices.Contains(operationIDs, opr.ID) || slices.Contains(operationIDs, nm) {

@@ -5,6 +5,7 @@ package validate
 
 import (
 	"encoding/json"
+	stderrors "errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -25,8 +26,10 @@ import (
 //
 // Returns an error flattening in a single standard error, all validation messages.
 //
-// Options are forwarded to the underlying [SpecValidator]; in particular [WithPathLoader] injects a
-// confined document loader for validating a specification from an untrusted source.
+// Options are forwarded to the underlying [SpecValidator].
+//
+// Every $ref is resolved with the loader of the document. To validate a specification from an untrusted source,
+// confine this loader with [loads.WithLoadingOptions], or pass a confined one with [WithPathLoader].
 //
 //   - Proposal for enhancement: $ref should not have siblings
 //   - Proposal for enhancement: make sure documentation reflects all checks and warnings
@@ -58,14 +61,16 @@ type SpecValidator struct {
 	KnownFormats   strfmt.Registry
 	Options        Opts // validation options
 	schemaOptions  *SchemaValidatorOptions
+	regexpEngine   *RegexpEngine // for the patterns found in the document. Those of the meta-schema always use the standard library
 }
 
 // NewSpecValidator creates a new swagger spec validator instance.
 //
-// Options apply to the schema validators used internally. In particular, [WithPathLoader] injects
-// the document loader used to resolve $ref while validating the specification — set a confined
-// loader when validating a specification from an untrusted source (see the package "Security"
-// notes on [WithPathLoader]).
+// Options apply to the schema validators used internally.
+//
+// Every $ref is resolved with the loader of the document to validate, and its loading options.
+// Use [WithPathLoader] to replace this loader. To validate a specification from an untrusted source,
+// one of them must be confined (see the security notes on [WithPathLoader]).
 func NewSpecValidator(schema *spec.Schema, formats strfmt.Registry, options ...Option) *SpecValidator {
 	// schema options that apply to all called validators: built-in defaults first, then
 	// caller-supplied options (which may add a loader or override a default).
@@ -78,6 +83,12 @@ func NewSpecValidator(schema *spec.Schema, formats strfmt.Registry, options ...O
 		o(schemaOptions)
 	}
 
+	engine := schemaOptions.regexpEngine
+	if engine == nil {
+		engine = NewRegexpEngine(nil) // releases the patterns of the document with the validator
+	}
+	schemaOptions.regexpEngine = nil // validating against the meta-schema always uses the standard library
+	schemaOptions.relativeBase = ""  // not the location of the meta-schema
 	meta := metaSchemaFor(schema)
 	schemaOptions.expansions = meta.expansions
 
@@ -86,6 +97,7 @@ func NewSpecValidator(schema *spec.Schema, formats strfmt.Registry, options ...O
 		KnownFormats:  formats,
 		Options:       defaultOpts,
 		schemaOptions: schemaOptions,
+		regexpEngine:  engine,
 	}
 }
 
@@ -196,7 +208,9 @@ func (s *SpecValidator) Validate(data any) (*Result, *Result) {
 	valueOptions := *s.schemaOptions
 	SwaggerSchema(false)(&valueOptions)
 	valueOptions.nullableExtensions = s.schemaOptions.isSwagger()
-	valueOptions.specPath = s.spec.SpecFilePath()
+	valueOptions.relativeBase = s.spec.SpecFilePath()
+	valueOptions.pathLoaderWithOptions = s.documentLoader()
+	valueOptions.regexpEngine = s.regexpEngine
 	valueOptions.expansions = new(expansionCache) // the root schema is the document, not the meta-schema
 
 	// Values provided as default MUST validate their schema
@@ -373,10 +387,14 @@ func (s *SpecValidator) validateDuplicatePropertyNames() *Result {
 
 func (s *SpecValidator) resolveRef(ref *spec.Ref) (*spec.Schema, error) {
 	if s.spec.SpecFilePath() != "" {
-		return spec.ResolveRefWithBase(s.spec.Spec(), ref, s.schemaOptions.expandOptions(s.spec.SpecFilePath()))
+		schema, err := spec.ResolveRefWithBase(s.spec.Spec(), ref, s.expandOptions())
+
+		return schema, s.explainRefError(err)
 	}
 	// NOTE: it looks like with the new spec resolver, this code is now unrecheable
-	return spec.ResolveRef(s.spec.Spec(), ref)
+	schema, err := spec.ResolveRef(s.spec.Spec(), ref)
+
+	return schema, s.explainRefError(err)
 }
 
 func (s *SpecValidator) validateSchemaPropertyNames(
@@ -489,7 +507,7 @@ func (s *SpecValidator) validateSchemaItems(schema spec.Schema, at pathSegments,
 
 	if schema.Items.Schema != nil {
 		schema = *schema.Items.Schema
-		if _, err := compileRegexp(schema.Pattern); err != nil {
+		if _, err := s.regexpEngine.matcher(schema.Pattern); err != nil {
 			res.addErrorsAt(at, invalidItemsPatternMsg(prefix, opID, schema.Pattern))
 		}
 
@@ -689,7 +707,7 @@ func (s *SpecValidator) validateRequiredProperties(
 	// NOTE: patternProperties are not supported in swagger. Even though, we continue validation here
 	// We check all defined patterns: if one regexp is invalid, croaks an error
 	for _, pp := range sortedKeys(v.PatternProperties) {
-		re, err := compileRegexp(pp)
+		re, err := s.regexpEngine.matcher(pp)
 		if err != nil {
 			res.addErrorsAt(schemaAt, invalidPatternMsg(pp, in))
 		} else if re.MatchString(path) {
@@ -802,7 +820,7 @@ func (s *SpecValidator) validateParameters() *Result {
 				res.Merge(schv.Validate(obj))
 
 				// Validate pattern regexp for parameters with a Pattern property
-				if _, err := compileRegexp(pr.Pattern); err != nil {
+				if _, err := s.regexpEngine.matcher(pr.Pattern); err != nil {
 					res.addErrorsAt(s.parameterPath(path, method, pr.In, pr.Name), invalidPatternInParamMsg(op.ID, pr.Name, pr.Pattern))
 				}
 
@@ -892,16 +910,34 @@ func (s *SpecValidator) validateReferencesValid() *Result {
 		// NOTE: with default settings, loads.Document.Expanded()
 		// stops on first error. Anyhow, the expand option to continue
 		// on errors fails to report errors at all.
-		//
-		// Pass the injected loader (if any) so whole-spec expansion is confined too. When no loader
-		// is set, this is a no-op: loads falls back to the document's own loader.
-		exp, err := s.spec.Expanded(s.schemaOptions.expandOptions(""))
+		exp, err := s.spec.Expanded(s.expandOptions())
 		if err != nil {
-			res.addErrorsAt(s.firstUnresolvableRef(), unresolvedReferencesMsg(err))
+			at, missing := s.firstUnresolvableRef()
+			if missing != nil {
+				err = missing
+			}
+			res.addErrorsAt(at, unresolvedReferencesMsg(err))
 		}
 		s.expanded = exp
 	}
 	return res
+}
+
+// documentLoader returns the loader set by [WithPathLoader], or the loader of the document if there is none.
+func (s *SpecValidator) documentLoader() loads.DocLoader {
+	if loader := s.schemaOptions.pathLoaderWithOptions; loader != nil {
+		return loader
+	}
+
+	return s.spec.Loader()
+}
+
+// expandOptions returns the options to expand a part of the document.
+func (s *SpecValidator) expandOptions() *spec.ExpandOptions {
+	return &spec.ExpandOptions{
+		RelativeBase:          s.spec.SpecFilePath(),
+		PathLoaderWithOptions: s.documentLoader(),
+	}
 }
 
 // isValidRefURI checks that a $ref is a valid URI and, for a local file, that the file exists.
@@ -923,37 +959,70 @@ func (s *SpecValidator) isValidRefURI(r spec.Ref) bool {
 
 // firstUnresolvableRef locates the declaration of the first local $ref, in
 // document order, that points at a node the document does not hold.
+// The error names the missing key. It is nil when there is no such $ref.
 //
 // Expansion reports the whole document in a single message, naming only the
 // reference it happened to trip on, so the finding has no location of its own.
 // A document usually has one broken reference; when it has several, this is the
 // first one a reader would meet.
-func (s *SpecValidator) firstUnresolvableRef() pathSegments {
+func (s *SpecValidator) firstUnresolvableRef() (pathSegments, error) {
 	first := rootPath()
-	found := false
+	var firstErr error
 
 	for _, r := range s.analyzer.AllRefs() {
-		target := localRefTarget(r)
-		if !strings.HasPrefix(target, "#/") {
-			// a remote reference cannot be checked against the document alone
-			continue
-		}
-
-		pointer, err := jsonpointer.New(strings.TrimPrefix(target, "#"))
-		if err != nil {
-			continue
-		}
-		if _, _, err := pointer.Get(s.document); err == nil {
+		err := s.missingKeyError(r)
+		if err == nil {
 			continue
 		}
 
 		at := s.refLocations.at(r.String())
-		if !found || at.pointer() < first.pointer() {
-			first, found = at, true
+		if firstErr == nil || at.pointer() < first.pointer() {
+			first, firstErr = at, err
 		}
 	}
 
-	return first
+	return first, firstErr
+}
+
+// missingKeyError names the first key on the way to the target of a local $ref that the document does not hold.
+//
+// It returns nil when the target exists, and for a $ref to another document.
+func (s *SpecValidator) missingKeyError(ref spec.Ref) error {
+	target := localRefTarget(ref)
+	if s.document == nil || !strings.HasPrefix(target, "#/") {
+		return nil
+	}
+
+	pointer, err := jsonpointer.New(strings.TrimPrefix(target, "#"))
+	if err != nil {
+		return nil //nolint:nilerr // not a missing key: the error from the resolution of the $ref describes it
+	}
+	_, _, err = pointer.Get(s.document)
+
+	return err
+}
+
+// explainRefError names the missing section in the error from the resolution of a $ref.
+//
+// A $ref is resolved against the spec model. There, a missing section is a nil map,
+// so the error is about a nil value and does not name the section.
+func (s *SpecValidator) explainRefError(err error) error {
+	var unresolved *spec.UnresolvedRefError
+	if !stderrors.As(err, &unresolved) {
+		return err
+	}
+
+	// the same $ref may be found in another document: check that it fails in the same way in this one
+	_, _, modelErr := unresolved.Ref.GetPointer().Get(s.spec.Spec())
+	if modelErr == nil || modelErr.Error() != unresolved.Err.Error() {
+		return err
+	}
+
+	if missing := s.missingKeyError(unresolved.Ref); missing != nil {
+		return &spec.UnresolvedRefError{Ref: unresolved.Ref, Base: unresolved.Base, Err: missing}
+	}
+
+	return err
 }
 
 // expandedAnalyzer returns expanded.Analyzer when it is available.

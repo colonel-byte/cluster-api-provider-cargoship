@@ -140,6 +140,7 @@ func (r *schemaLoader) updateBasePath(transitive *schemaLoader, basePath string)
 	return basePath
 }
 
+// resolveRef returns an [UnresolvedRefError] if it fails to load the document, to find the target in it or to decode it.
 func (r *schemaLoader) resolveRef(ref *Ref, target any, basePath string) error {
 	tgt := reflect.ValueOf(target)
 	if tgt.Kind() != reflect.Pointer {
@@ -171,7 +172,7 @@ func (r *schemaLoader) resolveRef(ref *Ref, target any, basePath string) error {
 		baseRef := normalizeRef(ref, basePath)
 		data, err = r.load(baseRef.GetURL())
 		if err != nil {
-			return err
+			return &UnresolvedRefError{Ref: *ref, Base: basePath, Err: err}
 		}
 	}
 
@@ -179,10 +180,16 @@ func (r *schemaLoader) resolveRef(ref *Ref, target any, basePath string) error {
 	if ref.String() != "" {
 		res, _, err = ref.GetPointer().Get(data)
 		if err != nil {
-			return err
+			return &UnresolvedRefError{Ref: *ref, Base: basePath, Err: err}
 		}
 	}
-	return jsonutils.FromDynamicJSON(res, target)
+
+	failed := *ref // ref may be a field of target
+	if err = jsonutils.FromDynamicJSON(res, target); err != nil {
+		return &UnresolvedRefError{Ref: failed, Base: basePath, Err: err}
+	}
+
+	return nil
 }
 
 func (r *schemaLoader) load(refURL *url.URL) (any, error) {

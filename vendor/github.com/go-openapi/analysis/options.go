@@ -3,7 +3,7 @@
 
 package analysis
 
-import "github.com/go-openapi/swag/mangling"
+import "github.com/go-openapi/codegen/mangling"
 
 // Option configures the behavior of a new [Spec] analyzer.
 type Option func(*analyzerOptions)
