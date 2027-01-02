@@ -38,7 +38,7 @@ func ResolveRefWithBase(root any, ref *Ref, options *ExpandOptions) (*Schema, er
 func ResolveRef(root any, ref *Ref) (*Schema, error) {
 	res, _, err := ref.GetPointer().Get(root)
 	if err != nil {
-		return nil, err
+		return nil, &UnresolvedRefError{Ref: *ref, Err: err}
 	}
 
 	switch sch := res.(type) {
@@ -49,11 +49,11 @@ func ResolveRef(root any, ref *Ref) (*Schema, error) {
 	case map[string]any:
 		newSch := new(Schema)
 		if err = jsonutils.FromDynamicJSON(sch, newSch); err != nil {
-			return nil, err
+			return nil, &UnresolvedRefError{Ref: *ref, Err: err}
 		}
 		return newSch, nil
 	default:
-		return nil, fmt.Errorf("type: %T: %w", sch, ErrUnknownTypeForReference)
+		return nil, &UnresolvedRefError{Ref: *ref, Err: fmt.Errorf("type: %T: %w", sch, ErrUnknownTypeForReference)}
 	}
 }
 
